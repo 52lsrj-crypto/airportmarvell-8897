@@ -1,0 +1,480 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 48;
+	objects = {
+
+51D5266470CDDE54A1FAD5D8 = {isa = PBXFileReference; path = "include/HAL/FwImage.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+811506C29BF020645D5E82DB = {isa = PBXBuildFile; fileRef = 51D5266470CDDE54A1FAD5D8; };
+5A0C3F4FD9917EB872675A87 = {isa = PBXFileReference; path = "include/HAL/Marvell8897.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+5B945DEA50801D877A324916 = {isa = PBXBuildFile; fileRef = 5A0C3F4FD9917EB872675A87; };
+6854C84BEF95EC2D71143DAA = {isa = PBXFileReference; path = "itl80211/openbsd/sys/_mbuf.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+0EBE6CEBBCCA42198237A2FF = {isa = PBXBuildFile; fileRef = 6854C84BEF95EC2D71143DAA; };
+7224EA1FE514483C57D84C4A = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/ieee80211_ra.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+E36668D40B45045700CD7D82 = {isa = PBXBuildFile; fileRef = 7224EA1FE514483C57D84C4A; };
+EF65DD01B20913034BFDD52A = {isa = PBXFileReference; path = "itl80211/openbsd/sys/_task.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+686A60E444140FB6E1C7A72B = {isa = PBXBuildFile; fileRef = EF65DD01B20913034BFDD52A; };
+D7714F783446A07D95756D68 = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/ieee80211_proto.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+1A19D0AAD2ED86DF19790B0A = {isa = PBXBuildFile; fileRef = D7714F783446A07D95756D68; };
+CDDF4B20611915F48C59818C = {isa = PBXFileReference; path = "AirportMarvell/AirportMarvellInterface.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+54E82F850A5D894EF5E0E250 = {isa = PBXBuildFile; fileRef = CDDF4B20611915F48C59818C; };
+8E440AC267770D0B66AEE808 = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/_string.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+093D8F2C93DA236474BADF01 = {isa = PBXBuildFile; fileRef = 8E440AC267770D0B66AEE808; };
+AD286A0C61CE2E77C6E27934 = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/ieee80211_ioctl.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+63DF74B7F10E3ABFF5A3182E = {isa = PBXBuildFile; fileRef = AD286A0C61CE2E77C6E27934; };
+E10DB1123623092170430A82 = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/ieee80211.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+FE2DCEAD3A4E32513827222A = {isa = PBXBuildFile; fileRef = E10DB1123623092170430A82; };
+56A782FEB74B678129CF3909 = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/ieee80211_rssadapt.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+109780DBBDE248324004B5F5 = {isa = PBXBuildFile; fileRef = 56A782FEB74B678129CF3909; };
+C7BFE14B852670DB0C864F9B = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/ieee80211_input.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+035D58B07D49C5311221BE4D = {isa = PBXBuildFile; fileRef = C7BFE14B852670DB0C864F9B; };
+7FC9B5FBACCAEF69EA923FA1 = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/timeout.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+B223D93390BFD835A76EF6C5 = {isa = PBXBuildFile; fileRef = 7FC9B5FBACCAEF69EA923FA1; };
+0CC2839DA4C8FEE9F26DDB58 = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/ieee80211_mira.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+C7985F3476EA97DC5F261728 = {isa = PBXBuildFile; fileRef = 0CC2839DA4C8FEE9F26DDB58; };
+7A6BD98562190601D7BD7028 = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/ieee80211_crypto_bip.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+6DFD5B4FFCD63A1DABA86E23 = {isa = PBXBuildFile; fileRef = 7A6BD98562190601D7BD7028; };
+AF7B6C71B1F430096E700DEB = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/ieee80211_crypto_tkip.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+7D5C9E1D6B00B14DF7283BF8 = {isa = PBXBuildFile; fileRef = AF7B6C71B1F430096E700DEB; };
+DB6328476A7A15EB0C59650F = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/ieee80211_crypto_ccmp.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+37168AF8FF138691AEDE75DC = {isa = PBXBuildFile; fileRef = DB6328476A7A15EB0C59650F; };
+6E1EA626910F302692160E6A = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/ieee80211_crypto_wep.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+4773A1E4893CECC9B0CD0C3E = {isa = PBXBuildFile; fileRef = 6E1EA626910F302692160E6A; };
+888A6E8971632D56EC952369 = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/ieee80211_pae_input.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+9E3E03D9EE6EBF78E6986F58 = {isa = PBXBuildFile; fileRef = 888A6E8971632D56EC952369; };
+0EBA045C7D56FA87D8D1AAEA = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/ieee80211_amrr.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+C664E105D3F61750E6C190C6 = {isa = PBXBuildFile; fileRef = 0EBA045C7D56FA87D8D1AAEA; };
+3C778B9A340367C7A66DC3E3 = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/ieee80211_output.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+6E21C045FC1EE4E7F42B48E0 = {isa = PBXBuildFile; fileRef = 3C778B9A340367C7A66DC3E3; };
+A8705D653ACA138D01D12A8E = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/ieee80211_crypto.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+614D2D9C0F2E9A73B655317A = {isa = PBXBuildFile; fileRef = A8705D653ACA138D01D12A8E; };
+64509A6309404CE7AA81E61A = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/AM8897Timeout.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+50339250C699EF6A44873C03 = {isa = PBXBuildFile; fileRef = 64509A6309404CE7AA81E61A; };
+00E53509F3BFDE818E60A687 = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/ieee80211_regdomain.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+AB5D674ED4389CA14B038D8B = {isa = PBXBuildFile; fileRef = 00E53509F3BFDE818E60A687; };
+F2FFFB35A45F8160D497C629 = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/ieee80211_node.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+1D3326F3CDD06798C70E3334 = {isa = PBXBuildFile; fileRef = F2FFFB35A45F8160D497C629; };
+438450B841657ECCC01C08A0 = {isa = PBXFileReference; path = "itl80211/openbsd/net80211/ieee80211_pae_output.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+F01B503DEBC309A43D2FE8A1 = {isa = PBXBuildFile; fileRef = 438450B841657ECCC01C08A0; };
+2574366BFE96722E5F3E47EB = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/sha1-pbkdf2.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+F2ABD90BD573397BD6C8EF0F = {isa = PBXBuildFile; fileRef = 2574366BFE96722E5F3E47EB; };
+41FFA8299F2EE6B341843702 = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/aes.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+9202D1653A7127FA60280F05 = {isa = PBXBuildFile; fileRef = 41FFA8299F2EE6B341843702; };
+12D42C2771EC7C9509ACFC74 = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/hmac.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+61E7E79D5800543D898ED9ED = {isa = PBXBuildFile; fileRef = 12D42C2771EC7C9509ACFC74; };
+75EDE48CCE2EC84D5ECF2B86 = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/sha2.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+9EB3A921BDB72D332D610458 = {isa = PBXBuildFile; fileRef = 75EDE48CCE2EC84D5ECF2B86; };
+3C14D3082C02DE5569C7A534 = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/rijndael.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+FCB6D6AD5D7CCD8013D98557 = {isa = PBXBuildFile; fileRef = 3C14D3082C02DE5569C7A534; };
+156473FEF0090B5C3C33EDB3 = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/ecb3_enc.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+1F7CAAB2117949C54904D839 = {isa = PBXBuildFile; fileRef = 156473FEF0090B5C3C33EDB3; };
+C1030579AE97BFCDF1AD5CB8 = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/set_key.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+417FDC4C9C863C21CC97018B = {isa = PBXBuildFile; fileRef = C1030579AE97BFCDF1AD5CB8; };
+9C532982ABF365A6ED4F5CE6 = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/cast.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+A677B968111D818C16F09073 = {isa = PBXBuildFile; fileRef = 9C532982ABF365A6ED4F5CE6; };
+8E66ABEADD52F2B5F3C9D6A2 = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/michael.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+DA605CAD648F581CEFCB9EBD = {isa = PBXBuildFile; fileRef = 8E66ABEADD52F2B5F3C9D6A2; };
+59B2325A7AD8A329F0FE054C = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/sha1.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+07B5D1EA8F8FA0DCB20503FF = {isa = PBXBuildFile; fileRef = 59B2325A7AD8A329F0FE054C; };
+335E8454DC4244287F0FA5EB = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/cmac.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+2A266E201560212DD758CEC6 = {isa = PBXBuildFile; fileRef = 335E8454DC4244287F0FA5EB; };
+71A56E6FECD4812AAB2F229E = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/ecb_enc.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+203B3FD73B081FACA88C778E = {isa = PBXBuildFile; fileRef = 71A56E6FECD4812AAB2F229E; };
+5A221A6ED18A18E00CB34335 = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/chachapoly.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+D40239C5D2630E2760DE3611 = {isa = PBXBuildFile; fileRef = 5A221A6ED18A18E00CB34335; };
+E462787C3AF5A454C131DD6E = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/md5.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+9FCE77863602DD6D66FFF4C9 = {isa = PBXBuildFile; fileRef = E462787C3AF5A454C131DD6E; };
+1942AC436283DC80FEB0693F = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/arc4.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+DB99296FDB03312F57FFE493 = {isa = PBXBuildFile; fileRef = 1942AC436283DC80FEB0693F; };
+A51985A63CB8239B24E853ED = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/blf.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+D29440DB79DC8486A53D87D4 = {isa = PBXBuildFile; fileRef = A51985A63CB8239B24E853ED; };
+7D0E447ED27B4337C08E4192 = {isa = PBXFileReference; path = "itl80211/openbsd/sys/_ifq.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+8C84EFC9756605AE2CE7E152 = {isa = PBXBuildFile; fileRef = 7D0E447ED27B4337C08E4192; };
+C629041BA5504C1FF86EEB24 = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/poly1305.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+E3612AB620BD2B4F4F1152CA = {isa = PBXBuildFile; fileRef = C629041BA5504C1FF86EEB24; };
+0D9FB17409898852C3A865F1 = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/key_wrap.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+73AFB89AA5833B82F2A2D055 = {isa = PBXBuildFile; fileRef = 0D9FB17409898852C3A865F1; };
+BC32504743339CA0AC846836 = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/gmac.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+64C6EFAAE274711123991E43 = {isa = PBXBuildFile; fileRef = BC32504743339CA0AC846836; };
+3FF9AA74A9CBD801E20F1723 = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/rmd160.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+9BC14B787F8E2AD19C06AE3E = {isa = PBXBuildFile; fileRef = 3FF9AA74A9CBD801E20F1723; };
+4FA8023DBB95FAAB03413668 = {isa = PBXFileReference; path = "itl80211/openbsd/crypto/idgen.c"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+9687627982A064FA95785132 = {isa = PBXBuildFile; fileRef = 4FA8023DBB95FAAB03413668; };
+E0D90D355AD1F4BFF10045E0 = {isa = PBXFileReference; path = "itl80211/compat.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+DEF9FA04084A6DA020C4D0A2 = {isa = PBXBuildFile; fileRef = E0D90D355AD1F4BFF10045E0; };
+FE3800DA8B0F220F17E76BD6 = {isa = PBXFileReference; path = "include/HAL/MarvellHalService.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+63087E9E2250FC3CFFADAF7C = {isa = PBXBuildFile; fileRef = FE3800DA8B0F220F17E76BD6; };
+85045D7CC9D4BF9F75577927 = {isa = PBXFileReference; path = "AirportMarvell/AirportSTAIOCTL.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+7B81C2A7DC4ACA1A914522B6 = {isa = PBXBuildFile; fileRef = 85045D7CC9D4BF9F75577927; };
+96AF741A1F4084409B1DF938 = {isa = PBXFileReference; path = "AirportMarvell/AirportMarvell.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+17886082E72B8D3F89542673 = {isa = PBXBuildFile; fileRef = 96AF741A1F4084409B1DF938; };
+A67BCD703518AC35469327DA = {isa = PBXFileReference; path = "AirportMarvell/AirportVirtualIOCTL.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+77CECF7DDB25DF3633C56C65 = {isa = PBXBuildFile; fileRef = A67BCD703518AC35469327DA; };
+22B74196BF1EF3974398C8CB = {isa = PBXFileReference; path = "AirportMarvell/AirportAWDL.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+CC6AEE2B1D4F3535A02B2B6F = {isa = PBXBuildFile; fileRef = 22B74196BF1EF3974398C8CB; };
+		024A07A623FCBC3C009FBA6C /* Build configuration list for PBXProject "itlwm" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				024A07B423FCBC3C009FBA6C /* Debug */,
+				024A07B523FCBC3C009FBA6C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		024A07B423FCBC3C009FBA6C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = x86_64;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = "$(MODULE_VERSION)";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = c11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_INPUT_FILETYPE = sourcecode.cpp.cpp;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+					"ITLWM_VERSION=\\\"${MODULE_VERSION}\\\"",
+					"GIT_COMMIT=\\\"${GIT_COMMIT}\\\"",
+					"AIRPORTMARVELL_BUILD=\\\"${AIRPORTMARVELL_BUILD}\\\"",
+					IEEE80211_STA_ONLY,
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GIT_COMMIT = "";
+				KERNEL_EXTENSION_HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/MacKernelSDK/Headers";
+				KERNEL_FRAMEWORK_HEADERS = "$(PROJECT_DIR)/MacKernelSDK/Headers";
+				MACOSX_DEPLOYMENT_TARGET = 10.12;
+				MODULE_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				OTHER_CPLUSPLUSFLAGS = (
+					"-Wno-deprecated-register",
+					"$(OTHER_CFLAGS)",
+				);
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		024A07B523FCBC3C009FBA6C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ARCHS = x86_64;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_IDENTITY = "";
+				CODE_SIGN_STYLE = Manual;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = "$(MODULE_VERSION)";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = c11;
+				GCC_INPUT_FILETYPE = sourcecode.cpp.cpp;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"ITLWM_VERSION=\\\"${MODULE_VERSION}\\\"",
+					"GIT_COMMIT=\\\"${GIT_COMMIT}\\\"",
+					"AIRPORTMARVELL_BUILD=\\\"${AIRPORTMARVELL_BUILD}\\\"",
+					IEEE80211_STA_ONLY,
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GIT_COMMIT = "";
+				KERNEL_EXTENSION_HEADER_SEARCH_PATHS = "$(PROJECT_DIR)/MacKernelSDK/Headers";
+				KERNEL_FRAMEWORK_HEADERS = "$(PROJECT_DIR)/MacKernelSDK/Headers";
+				MACOSX_DEPLOYMENT_TARGET = 10.12;
+				MODULE_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				OTHER_CPLUSPLUSFLAGS = (
+					"-Wno-deprecated-register",
+					"$(OTHER_CFLAGS)",
+				);
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		F897ED15266EFF93005EE8F7 /* Build configuration list for PBXNativeTarget "AirportMarvell-Monterey" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F897ED16266EFF93005EE8F7 /* Debug */,
+				F897ED17266EFF93005EE8F7 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F897ED16266EFF93005EE8F7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CONFIGURATION_BUILD_DIR = "$(SYMROOT)/$(CONFIGURATION)/Monterey";
+				CURRENT_PROJECT_VERSION = "$(MODULE_VERSION)";
+				GCC_PRECOMPILE_PREFIX_HEADER = YES;
+				GCC_PREFIX_HEADER = AirportMarvell/PrivateSPI.pch;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					USE_APPLE_SUPPLICANT,
+					AIRPORT,
+					"__IO80211_TARGET=__MAC_12_0",
+					__PRIVATE_SPI__,
+				);
+				INFOPLIST_FILE = "AirportMarvell/AirportMarvell-Monterey-Info.plist";
+				LIBRARY_SEARCH_PATHS = (
+					"$(PROJECT_DIR)/itl80211",
+					"$(inherited)",
+					"$(PROJECT_DIR)/itl80211/openbsd",
+					"$(PROJECT_DIR)/itl80211/linux",
+					"$(PROJECT_DIR)/MacKernelSDK/Library/x86_64",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MODULE_NAME = com.xiufeng-dev.AirportMarvell;
+				PRODUCT_BUNDLE_IDENTIFIER = com.xiufeng-dev.AirportMarvell;
+				PRODUCT_NAME = AirportMarvell;
+				USER_HEADER_SEARCH_PATHS = "include/Airport include/HAL itl80211/openbsd/sys AirportMarvell";
+				SYSTEM_HEADER_SEARCH_PATHS = "itl80211/openbsd itl80211 include";
+				WRAPPER_EXTENSION = kext;
+			};
+			name = Debug;
+		};
+		F897ED17266EFF93005EE8F7 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CONFIGURATION_BUILD_DIR = "$(SYMROOT)/$(CONFIGURATION)/Monterey";
+				CURRENT_PROJECT_VERSION = "$(MODULE_VERSION)";
+				GCC_PRECOMPILE_PREFIX_HEADER = YES;
+				GCC_PREFIX_HEADER = AirportMarvell/PrivateSPI.pch;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"__IO80211_TARGET=__MAC_12_0",
+					USE_APPLE_SUPPLICANT,
+					AIRPORT,
+					__PRIVATE_SPI__,
+					"$(inherited)",
+				);
+				INFOPLIST_FILE = "AirportMarvell/AirportMarvell-Monterey-Info.plist";
+				LIBRARY_SEARCH_PATHS = (
+					"$(PROJECT_DIR)/itl80211",
+					"$(inherited)",
+					"$(PROJECT_DIR)/itl80211/openbsd",
+					"$(PROJECT_DIR)/itl80211/linux",
+					"$(PROJECT_DIR)/MacKernelSDK/Library/x86_64",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 12.0;
+				MODULE_NAME = com.xiufeng-dev.AirportMarvell;
+				PRODUCT_BUNDLE_IDENTIFIER = com.xiufeng-dev.AirportMarvell;
+				PRODUCT_NAME = AirportMarvell;
+				USER_HEADER_SEARCH_PATHS = "include/Airport include/HAL itl80211/openbsd/sys AirportMarvell";
+				SYSTEM_HEADER_SEARCH_PATHS = "itl80211/openbsd itl80211 include";
+				WRAPPER_EXTENSION = kext;
+			};
+			name = Release;
+		};
+		F897ED12266EFF93005EE8F7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F897ED13266EFF93005EE8F7 /* libkmod.a in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5088ECBC252884870068A63D /* libkmod.a */ = {isa = PBXFileReference; lastKnownFileType = archive.ar; name = libkmod.a; path = MacKernelSDK/Library/x86_64/libkmod.a; sourceTree = "<group>"; };
+		F897ED13266EFF93005EE8F7 /* libkmod.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 5088ECBC252884870068A63D /* libkmod.a */; };
+		F897ED18266EFF93005EE8F7 /* AirportMarvell.kext */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AirportMarvell.kext; sourceTree = BUILT_PRODUCTS_DIR; };
+		F897ECB6266EFF93005EE8F7 /* AirportMarvell-Monterey */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F897ED15266EFF93005EE8F7 /* Build configuration list for PBXNativeTarget "AirportMarvell-Monterey" */;
+			buildPhases = (
+				F897ECCA266EFF93005EE8F7 /* Sources */,
+				F897ED12266EFF93005EE8F7 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "AirportMarvell-Monterey";
+			productName = AirportMarvell;
+			productReference = F897ED18266EFF93005EE8F7 /* AirportMarvell.kext */;
+			productType = "com.apple.product-type.kernel-extension";
+		};
+F897ECCA266EFF93005EE8F7 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
+811506C29BF020645D5E82DB,
+5B945DEA50801D877A324916,
+0EBE6CEBBCCA42198237A2FF,
+E36668D40B45045700CD7D82,
+686A60E444140FB6E1C7A72B,
+1A19D0AAD2ED86DF19790B0A,
+54E82F850A5D894EF5E0E250,
+093D8F2C93DA236474BADF01,
+63DF74B7F10E3ABFF5A3182E,
+FE2DCEAD3A4E32513827222A,
+109780DBBDE248324004B5F5,
+035D58B07D49C5311221BE4D,
+B223D93390BFD835A76EF6C5,
+C7985F3476EA97DC5F261728,
+6DFD5B4FFCD63A1DABA86E23,
+7D5C9E1D6B00B14DF7283BF8,
+37168AF8FF138691AEDE75DC,
+4773A1E4893CECC9B0CD0C3E,
+9E3E03D9EE6EBF78E6986F58,
+C664E105D3F61750E6C190C6,
+6E21C045FC1EE4E7F42B48E0,
+614D2D9C0F2E9A73B655317A,
+50339250C699EF6A44873C03,
+AB5D674ED4389CA14B038D8B,
+1D3326F3CDD06798C70E3334,
+F01B503DEBC309A43D2FE8A1,
+F2ABD90BD573397BD6C8EF0F,
+9202D1653A7127FA60280F05,
+61E7E79D5800543D898ED9ED,
+9EB3A921BDB72D332D610458,
+FCB6D6AD5D7CCD8013D98557,
+1F7CAAB2117949C54904D839,
+417FDC4C9C863C21CC97018B,
+A677B968111D818C16F09073,
+DA605CAD648F581CEFCB9EBD,
+07B5D1EA8F8FA0DCB20503FF,
+2A266E201560212DD758CEC6,
+203B3FD73B081FACA88C778E,
+D40239C5D2630E2760DE3611,
+9FCE77863602DD6D66FFF4C9,
+DB99296FDB03312F57FFE493,
+D29440DB79DC8486A53D87D4,
+8C84EFC9756605AE2CE7E152,
+E3612AB620BD2B4F4F1152CA,
+73AFB89AA5833B82F2A2D055,
+64C6EFAAE274711123991E43,
+9BC14B787F8E2AD19C06AE3E,
+9687627982A064FA95785132,
+DEF9FA04084A6DA020C4D0A2,
+63087E9E2250FC3CFFADAF7C,
+7B81C2A7DC4ACA1A914522B6,
+17886082E72B8D3F89542673,
+77CECF7DDB25DF3633C56C65,
+CC6AEE2B1D4F3535A02B2B6F,
+); runOnlyForDeploymentPostprocessing = 0; };
+A00000000000000000000001 = {isa = PBXGroup; sourceTree = "<group>"; children = (
+51D5266470CDDE54A1FAD5D8,
+5A0C3F4FD9917EB872675A87,
+6854C84BEF95EC2D71143DAA,
+7224EA1FE514483C57D84C4A,
+EF65DD01B20913034BFDD52A,
+D7714F783446A07D95756D68,
+CDDF4B20611915F48C59818C,
+8E440AC267770D0B66AEE808,
+AD286A0C61CE2E77C6E27934,
+E10DB1123623092170430A82,
+56A782FEB74B678129CF3909,
+C7BFE14B852670DB0C864F9B,
+7FC9B5FBACCAEF69EA923FA1,
+0CC2839DA4C8FEE9F26DDB58,
+7A6BD98562190601D7BD7028,
+AF7B6C71B1F430096E700DEB,
+DB6328476A7A15EB0C59650F,
+6E1EA626910F302692160E6A,
+888A6E8971632D56EC952369,
+0EBA045C7D56FA87D8D1AAEA,
+3C778B9A340367C7A66DC3E3,
+A8705D653ACA138D01D12A8E,
+64509A6309404CE7AA81E61A,
+00E53509F3BFDE818E60A687,
+F2FFFB35A45F8160D497C629,
+438450B841657ECCC01C08A0,
+2574366BFE96722E5F3E47EB,
+41FFA8299F2EE6B341843702,
+12D42C2771EC7C9509ACFC74,
+75EDE48CCE2EC84D5ECF2B86,
+3C14D3082C02DE5569C7A534,
+156473FEF0090B5C3C33EDB3,
+C1030579AE97BFCDF1AD5CB8,
+9C532982ABF365A6ED4F5CE6,
+8E66ABEADD52F2B5F3C9D6A2,
+59B2325A7AD8A329F0FE054C,
+335E8454DC4244287F0FA5EB,
+71A56E6FECD4812AAB2F229E,
+5A221A6ED18A18E00CB34335,
+E462787C3AF5A454C131DD6E,
+1942AC436283DC80FEB0693F,
+A51985A63CB8239B24E853ED,
+7D0E447ED27B4337C08E4192,
+C629041BA5504C1FF86EEB24,
+0D9FB17409898852C3A865F1,
+BC32504743339CA0AC846836,
+3FF9AA74A9CBD801E20F1723,
+4FA8023DBB95FAAB03413668,
+E0D90D355AD1F4BFF10045E0,
+FE3800DA8B0F220F17E76BD6,
+85045D7CC9D4BF9F75577927,
+96AF741A1F4084409B1DF938,
+A67BCD703518AC35469327DA,
+22B74196BF1EF3974398C8CB,5088ECBC252884870068A63D,F897ED18266EFF93005EE8F7,); };
+024A07A323FCBC3C009FBA6C = {isa = PBXProject; buildConfigurationList = 024A07A623FCBC3C009FBA6C; compatibilityVersion = "Xcode 9.3"; mainGroup = A00000000000000000000001; projectDirPath = ""; targets = (F897ECB6266EFF93005EE8F7,); };
+};
+rootObject = 024A07A323FCBC3C009FBA6C;
+}
