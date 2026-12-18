@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build identity follows Eric-AirportMarvell scripts/build.sh.
+# Build identity follows Eric-AirportItlwm scripts/build.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
