@@ -5,7 +5,7 @@
 Surface Pro 4 · macOS Monterey 12.7.6 · x86_64</p>
 
 <p align="center">
-  <a href="https://github.com/Xiufeng-dev/AirportMarvell/releases/tag/V1.0.0"><img src="https://img.shields.io/badge/version-V1.0.0-176ca3" alt="V1.0.0"></a>
+  <a href="release/RELEASE_NOTES.md"><img src="https://img.shields.io/badge/version-V1.0.0-176ca3" alt="V1.0.0"></a>
   <img src="https://img.shields.io/badge/PCIe-11ab%3A2b38-146c66" alt="PCIe 11ab:2b38">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--2.0--only-43536a" alt="GPL-2.0-only"></a>
 </p>
@@ -14,19 +14,23 @@ Surface Pro 4 · macOS Monterey 12.7.6 · x86_64</p>
 
 ---
 
-[V1.0.0](https://github.com/Xiufeng-dev/AirportMarvell/releases/tag/V1.0.0) adds WPA2-Enterprise and OpenCore installation. This Release build passed clean compilation and HAL layout checks. Hardware observations below come from earlier builds on one Surface Pro 4 running Monterey 12.7.6.
+[V1.0.0](release/RELEASE_NOTES.md) fixes switching from WPA2-Personal to a saved WPA2-Enterprise network. It also keeps the Wi-Fi menu responsive during transfers and improves recovery when a Block Ack session ends.
 
-## What works
+## Tested on Surface Pro 4
 
-| Feature | Build | Observation |
-|---|---|---|
-| WPA2-Enterprise · CCMP | LINK40 | ✅ Authentication, DHCP and interface-bound HTTPS succeeded. Gateway ping received no reply. |
-| WPA2-Personal · CCMP | fix20 | ✅ The system key completed the four-way handshake. DHCP and HTTP worked. |
-| Connected scanning | MAIN37 | ✅ Three scans completed while connected. |
-| 802.11ac | LINK40 | 🧪 VHT40 reported 360 and 400 Mbps transmit rates. These are PHY rates. |
-| Sleep and wake | fix19 | 🧪 One cycle restored connectivity. Repeated cycles remain untested. |
+This build booted through OpenCore 1.0.8 on macOS Monterey 12.7.6. Both WPA2 networks used CCMP.
 
-V1.0.0 still needs boot and sustained traffic tests. WPA3-SAE, mandatory PMF and TKIP group keys are unsupported.
+| Test | Result |
+|---|---|
+| WPA2-Personal | The adapter obtained a DHCP lease and reached the gateway. |
+| Switch to WPA2-Enterprise | CoreWLAN joined the saved network. 802.1X authentication, key installation and DHCP succeeded. All 5 HTTPS requests over Wi-Fi returned HTTP 200. The gateway did not reply to ping. |
+| Single transfer | A 32 MiB transfer in each direction measured 68.39 Mbps down and 217.07 Mbps up. |
+| Six concurrent downloads | All 333 transfers of 4 MiB completed in 60 seconds, averaging 186.23 Mbps in total. TX Block Ack protection never triggered. |
+| Scanning under load | All three requests returned cached networks. Firmware scanning resumed after traffic subsided. |
+
+One delayed disconnect command recovered automatically during a Wi-Fi power cycle. Sleep/wake cycles and long-term stability remain untested on this build.
+
+WPA3-SAE, mandatory PMF and TKIP group keys are unsupported.
 
 ## Supported cards
 
@@ -36,9 +40,9 @@ V1.0.0 still needs boot and sustained traffic tests. WPA3-SAE, mandatory PMF and
 
 ## Install
 
-The bundle ID is `com.xiufeng-dev.AirportMarvell`. Only `11ab:2b38` matches. When migrating from the previous Marvell port, replace its `AirportItlwm.kext` entry and executable path. Keep genuine Intel drivers separate. Both injection orders passed offline prelink tests with each Intel v2.2.0 driver. Simultaneous operation on two cards remains untested.
+The bundle ID is `com.xiufeng-dev.AirportMarvell`. Only `11ab:2b38` matches. When migrating from the previous Marvell port, replace its `AirportItlwm.kext` entry and executable path. Keep genuine Intel drivers separate. An earlier build passed offline prelink tests with each Intel v2.2.0 driver in both injection orders. Simultaneous operation on two cards remains untested.
 
-1. Extract the [Monterey Release](https://github.com/Xiufeng-dev/AirportMarvell/releases/tag/V1.0.0). Back up a bootable EFI and keep a recovery connection. Remove any legacy AuxKC installation using its rollback instructions.
+1. Extract the Monterey ZIP listed in the [release notes](release/RELEASE_NOTES.md). Back up a bootable EFI and keep a recovery connection. Remove any legacy AuxKC installation using its rollback instructions.
 2. Copy `AirportMarvell.kext` to `EFI/OC/Kexts`. Enable one **Kernel → Add** entry with `Contents/MacOS/AirportMarvell` and `Contents/Info.plist`. Disable competing drivers.
 3. Validate with the matching `ocvalidate` and reboot. If startup fails, boot the backup EFI and restore both the kext and configuration.
 
@@ -48,7 +52,7 @@ AWDL, AirDrop and Handoff are unsupported.
 
 ## Reporting a problem
 
-[Open an issue](https://github.com/Xiufeng-dev/AirportMarvell/issues) with your model, macOS version, package version and steps to reproduce. Remove SSIDs, addresses, usernames and credentials from logs.
+[Open an issue](https://github.com/Xiufeng-dev/Marvell8897AirportItlwm/issues) with your model, macOS version, package version and steps to reproduce. Remove SSIDs, addresses, usernames and credentials from logs.
 
 ## Build
 

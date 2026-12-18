@@ -5,7 +5,7 @@
 Surface Pro 4 · macOS Monterey 12.7.6 · x86_64</p>
 
 <p align="center">
-  <a href="https://github.com/Xiufeng-dev/AirportMarvell/releases/tag/V1.0.0"><img src="https://img.shields.io/badge/version-V1.0.0-176ca3" alt="V1.0.0"></a>
+  <a href="release/RELEASE_NOTES.md"><img src="https://img.shields.io/badge/version-V1.0.0-176ca3" alt="V1.0.0"></a>
   <img src="https://img.shields.io/badge/PCIe-11ab%3A2b38-146c66" alt="PCIe 11ab:2b38">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--2.0--only-43536a" alt="GPL-2.0-only"></a>
 </p>
@@ -14,19 +14,23 @@ Surface Pro 4 · macOS Monterey 12.7.6 · x86_64</p>
 
 ---
 
-[V1.0.0](https://github.com/Xiufeng-dev/AirportMarvell/releases/tag/V1.0.0) 引入 WPA2 企业级认证和 OpenCore 安装方式，已通过全量编译及 HAL 布局检查。下表来自同一台 Surface Pro 4 在 Monterey 12.7.6 上的早期构建。
+[V1.0.0](release/RELEASE_NOTES.md) 修复了从 WPA2 个人网切换到已保存企业网时的连接问题，改进了 Block Ack 会话结束后的恢复逻辑。传输期间打开 Wi-Fi 菜单，可直接查看缓存的网络列表。
 
-## 功能
+## Surface Pro 4 实测
 
-| 功能 | 构建 | 实测 |
-|---|---|---|
-| WPA2 企业级 · CCMP | LINK40 | ✅ 认证、DHCP、绑定无线接口的 HTTPS 通过。网关未响应 ping。 |
-| WPA2 个人级 · CCMP | fix20 | ✅ 系统密钥完成四次握手，DHCP 和 HTTP 正常。 |
-| 连接中扫描 | MAIN37 | ✅ 已连接时连续三次扫描成功。 |
-| 802.11ac | LINK40 | 🧪 VHT40 发送物理速率为 360 和 400 Mbps。 |
-| 睡眠与唤醒 | fix19 | 🧪 一次唤醒后网络恢复，多次循环待测。 |
+本次发行包已通过 OpenCore 1.0.8 在 macOS Monterey 12.7.6 上启动。两个 WPA2 网络均使用 CCMP。
 
-V1.0.0 尚待启动和持续负载验证。不支持 WPA3-SAE、强制 PMF 和 TKIP 组密钥。
+| 测试 | 结果 |
+|---|---|
+| WPA2 个人网 | DHCP 获取地址成功，网关可达。 |
+| 切换至 WPA2 企业网 | 通过 CoreWLAN 加入已保存的企业网，802.1X 认证、密钥安装和 DHCP 均成功。绑定 Wi-Fi 的 5 次 HTTPS 请求均返回 HTTP 200，网关未回应 ping。 |
+| 单流传输 | 下载和上传各 32 MiB，分别为 68.39 Mbps 和 217.07 Mbps。 |
+| 六路并发下载 | 60 秒内完成全部 333 次下载，每次 4 MiB，合计平均速率 186.23 Mbps。未触发 TX Block Ack 保护。 |
+| 负载下扫描 | 3 次请求均返回缓存的网络列表，流量回落后固件恢复扫描。 |
+
+开关 Wi-Fi 时有一次断开连接的命令响应迟到，驱动已自动恢复。本构建尚未验证睡眠唤醒和长期稳定性。
+
+不支持 WPA3-SAE、强制 PMF 和 TKIP 组密钥。
 
 ## 支持的网卡
 
@@ -36,9 +40,9 @@ V1.0.0 尚待启动和持续负载验证。不支持 WPA3-SAE、强制 PMF 和 T
 
 ## 安装
 
-独立驱动标识为 `com.xiufeng-dev.AirportMarvell`，只匹配 `11ab:2b38`。从旧 Marvell 移植版升级时，替换它的 `AirportItlwm.kext` 启动项和可执行路径。请保留真正用于 Intel 网卡的独立驱动。与 Intel 两个 v2.2.0 驱动分别通过双向预链接检查，双卡运行尚未验证。
+独立驱动标识为 `com.xiufeng-dev.AirportMarvell`，只匹配 `11ab:2b38`。从旧 Marvell 移植版升级时，替换它的 `AirportItlwm.kext` 启动项和可执行路径。请保留真正用于 Intel 网卡的独立驱动。早期构建与两个 Intel v2.2.0 驱动分别通过了两种注入顺序的离线预链接检查，双卡运行尚未验证。
 
-1. 解压 [Monterey 发行包](https://github.com/Xiufeng-dev/AirportMarvell/releases/tag/V1.0.0)，备份可启动 EFI，保留恢复网络。按旧包回滚说明移除 AuxKC 安装。
+1. 解压[发行说明](release/RELEASE_NOTES.md)中列出的 Monterey 压缩包，备份可启动 EFI，保留恢复网络。按旧包回滚说明移除 AuxKC 安装。
 2. 将 `AirportMarvell.kext` 放入 `EFI/OC/Kexts`，在 **Kernel → Add** 仅启用一份，填写 `Contents/MacOS/AirportMarvell` 和 `Contents/Info.plist`，停用冲突驱动。
 3. 用同版 `ocvalidate` 验证后重启。若启动失败，从备用 EFI 启动并还原驱动和配置。
 
@@ -48,7 +52,7 @@ V1.0.0 尚待启动和持续负载验证。不支持 WPA3-SAE、强制 PMF 和 T
 
 ## 反馈问题
 
-[提交问题](https://github.com/Xiufeng-dev/AirportMarvell/issues)时请附设备型号、系统和驱动版本及复现步骤。日志请移除网络名、地址、用户名和凭据。
+[提交问题](https://github.com/Xiufeng-dev/Marvell8897AirportItlwm/issues)时请附设备型号、系统和驱动版本及复现步骤。日志请移除网络名、地址、用户名和凭据。
 
 ## 编译
 
