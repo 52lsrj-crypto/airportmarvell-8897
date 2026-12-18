@@ -6,7 +6,7 @@ fix20 corrects the handling of empty association keys. After reboot, one Surface
 
 | System | Experimental package | Revision |
 |---|---|---|
-| Monterey 12.7.6 · x86_64 | [Marvell8897AirportItlwm-fix20.zip](https://github.com/Xiufeng-dev/Marvell8897AirportItlwm/releases/tag/fix20) | 2026-12-10 · includes `install.sh` |
+| Monterey 12.7.6 · x86_64 | [Marvell8897AirportItlwm-fix20.zip](https://github.com/Xiufeng-dev/AirportMarvell/releases/tag/fix20) | 2026-12-10 · includes `install.sh` |
 
 Build `fix20` · [Build guide](../BUILD_INFO.md) · [Package history](RELEASES.md)
 
@@ -29,4 +29,4 @@ Only WPA2-Personal with CCMP is implemented; WPA3-SAE, networks requiring PMF/80
 
 ## Install and feedback
 
-Read the bundled rollback instructions first. Follow the [fix20 installation steps](https://github.com/Xiufeng-dev/Marvell8897AirportItlwm/releases/tag/fix20) using the repack above. Keep only one matching driver active. For recovery use the backup created by the installer. Include the package revision in [an anonymized report](../README.md#reporting-a-problem).
+Read the bundled rollback instructions first. Follow the [fix20 installation steps](https://github.com/Xiufeng-dev/AirportMarvell/releases/tag/fix20) using the repack above. Keep only one matching driver active. For recovery use the backup created by the installer. Include the package revision in [an anonymized report](../README.md#reporting-a-problem).

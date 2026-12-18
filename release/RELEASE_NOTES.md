@@ -48,4 +48,4 @@ WPA3-SAE, mandatory PMF, TKIP group keys and AWDL are unsupported.
 
 Back up a bootable EFI. When upgrading the former Marvell port, replace its `AirportItlwm.kext` entry and executable path. Leave genuine Intel drivers in place. Follow the [OpenCore instructions](../README.md#install) and read the included [firmware terms](../THIRD_PARTY_NOTICES.md). Keep only one matching driver enabled.
 
-[Report issues](https://github.com/Xiufeng-dev/Marvell8897AirportItlwm/issues) with your hardware, macOS version and steps to reproduce. Remove network identifiers and credentials first.
+[Report issues](https://github.com/Xiufeng-dev/AirportMarvell/issues) with your hardware, macOS version and steps to reproduce. Remove network identifiers and credentials first.

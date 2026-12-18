@@ -52,7 +52,7 @@ AWDL, AirDrop and Handoff are unsupported.
 
 ## Reporting a problem
 
-[Open an issue](https://github.com/Xiufeng-dev/Marvell8897AirportItlwm/issues) with your model, macOS version, package version and steps to reproduce. Remove SSIDs, addresses, usernames and credentials from logs.
+[Open an issue](https://github.com/Xiufeng-dev/AirportMarvell/issues) with your model, macOS version, package version and steps to reproduce. Remove SSIDs, addresses, usernames and credentials from logs.
 
 ## Build
 

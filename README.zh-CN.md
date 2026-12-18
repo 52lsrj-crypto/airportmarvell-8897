@@ -52,7 +52,7 @@ Surface Pro 4 · macOS Monterey 12.7.6 · x86_64</p>
 
 ## 反馈问题
 
-[提交问题](https://github.com/Xiufeng-dev/Marvell8897AirportItlwm/issues)时请附设备型号、系统和驱动版本及复现步骤。日志请移除网络名、地址、用户名和凭据。
+[提交问题](https://github.com/Xiufeng-dev/AirportMarvell/issues)时请附设备型号、系统和驱动版本及复现步骤。日志请移除网络名、地址、用户名和凭据。
 
 ## 编译
 
