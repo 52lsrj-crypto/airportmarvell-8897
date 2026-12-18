@@ -1,0 +1,7 @@
+*.sh text eol=lf
+*.py text eol=lf
+*.cpp -text whitespace=cr-at-eol
+*.hpp -text whitespace=cr-at-eol
+*.plist -text
+*.pbxproj -text
+*.bin binary
