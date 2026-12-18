@@ -197,18 +197,20 @@ struct MwDataProgress {
 struct MwBaSession {
     UInt32 live, nested, seen, done, retried, retry, blocked, negotiating;
     UInt32 pending, failed, replacing, guarded;
-    UInt8 packets[8], threshold[8], queue[8], attempts[16];
+    UInt8 packets[8], threshold[8], queue[8], attempts[16], replacement[8];
+    UInt32 admitted;
     UInt64 retryAfter[8], due[16];
     UInt32 failures, exhausted, completed, conflicts;
     void reset() {
         live = nested = seen = done = retried = retry = blocked = negotiating = 0;
-        pending = failed = replacing = guarded = 0;
+        pending = failed = replacing = guarded = admitted = 0;
         for (unsigned i=0; i<16; ++i) {
             attempts[i] = 0;
             due[i] = 0;
             if (i<8) {
                 packets[i] = threshold[i] = queue[i] = 0;
                 retryAfter[i] = 0;
+                replacement[i] = 8;
             }
         }
     }
@@ -220,6 +222,10 @@ struct MwBaSession {
         attempts[slot] = 0;
         due[slot] = 0;
         if (!tx) return;
+        if ((replacing & bit) && replacement[tid] < 8)
+            admitted |= 1u << replacement[tid];
+        replacement[tid] = 8;
+        admitted &= ~bit;
         live &= ~bit;
         nested &= ~bit;
         done &= ~bit;
@@ -256,7 +262,10 @@ struct MwBaSession {
             ++exhausted;
             failed |= mask;
             pending &= ~mask;
-            replacing &= ~(1u << (slot & 7));
+            if (slot >= 8) {
+                replacing &= ~(1u << (slot & 7));
+                replacement[slot & 7] = 8;
+            }
             return;
         }
         pending |= mask;

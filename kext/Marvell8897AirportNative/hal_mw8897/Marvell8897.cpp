@@ -1993,6 +1993,7 @@ Marvell8897::mwSendTxAddba(UInt8 tid)
     }
     const UInt32 bit = 1u << tid;
     if (memcmp(req.peer_mac, fSoftc.sta.peer, 6)) return false;
+    fSoftc.sta.ba.admitted &= ~bit;
     fSoftc.sta.ba.negotiating |= bit;
     const bool sent = hwSendCommand(HOSTCMD_11N_ADDBA_REQ, 0, sizeof(req), &req,
                                     1000, resp, &size, &result);
@@ -5853,13 +5854,20 @@ static UInt8
 mwBaPlan(const MwWmm &w, UInt32 want, UInt32 live, UInt8 limit, UInt8 &victim)
 {
     victim = 8;
-    UInt8 next = mwWmmPick(w, want & ~live);
+    // Rank by the admitted AC while retaining the original on-air TID.
+    auto higher = [&w](UInt8 a, UInt8 b) {
+        const UInt8 x = mwWmmTid(w,a), y = mwWmmTid(w,b);
+        return mwAc(x) == mwAc(y) ? a > b : mwHigher(w,x,y);
+    };
+    UInt8 next = 8;
+    for (UInt8 t=0; t<8; ++t)
+        if ((want & ~live & (1u << t)) && (next==8 || higher(t,next))) next=t;
     if (next == 8) return 8;
     UInt8 used = 0, lowest = next;
     for (UInt8 t = 0; t < 8; ++t) {
         if (!(live & (1u << t))) continue;
         ++used;
-        if (mwHigher(w, lowest, t)) lowest = t;
+        if (higher(lowest, t)) lowest = t;
     }
     if (used < limit) return next;
     if (lowest == next) return 8;
@@ -8802,7 +8810,8 @@ Marvell8897::mwMainProcess()
         const UInt32 want = mwTxBaCandidates(fSoftc.sta.ba.seen, fSoftc.sta.ba.done,
                                               fSoftc.sta.ba.unavailable(mwAbsMs()));
         UInt8 victim;
-        const UInt8 next = mwBaPlan(fSoftc.txWmm, want, fSoftc.sta.ba.live,
+        const UInt32 admitted = want & fSoftc.sta.ba.admitted;
+        const UInt8 next = mwBaPlan(fSoftc.txWmm, admitted ? admitted : want, fSoftc.sta.ba.live,
                                     fSoftc.sta.streamLimit(), victim);
         if (next < 8) {
             const UInt32 token = mwChipTake(&fSoftc, MW_GATE_TXBA, 0, "txba");
@@ -8815,6 +8824,7 @@ Marvell8897::mwMainProcess()
                     ++ba.conflicts;
                     ba.retryAfter[next] = mwAbsMs() + 2000;
                 } else {
+                    ba.replacement[victim] = next;
                     ba.replacing |= 1u << victim;
                     ba.request(victim, true);
                 }
@@ -11417,6 +11427,7 @@ Marvell8897::mwPublishStatus()
     fSoftc.dev->setProperty("mw8897.ba.lastFault", sta.baFault, 32);
     fSoftc.dev->setProperty("mw8897.ba.lastAffected", sta.baAffected, 32);
     fSoftc.dev->setProperty("mw8897.link.progressFault", sta.progressFault, 32);
+    fSoftc.dev->setProperty("mw8897.ba.replacing", sta.ba.replacing, 32);
     fSoftc.dev->setProperty("mw8897.ba.delPending", sta.ba.pending, 32);
     fSoftc.dev->setProperty("mw8897.ba.delFailed", sta.ba.failed, 32);
     fSoftc.dev->setProperty("mw8897.ba.delErrors", sta.ba.failures, 32);

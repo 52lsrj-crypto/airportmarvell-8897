@@ -1602,18 +1602,8 @@ struct MwEvtDesc {
  */
 #define MW8897_DATA_LOST_PROBE_MS         5000u
 #define MW8897_DATA_LOST_PROBE_TX         32u
-/*
- * Kill switch for uplink A-MPDU (2026-11-08).
- *
- * Enabling a TX BA session for the first time in this code base is the change
- * that broke the data path on 2026-11-02 (associated, no DHCP). The guards in
- * mwSendTxAddba() remove the four deviations found against upstream, but the
- * failure mode is bad enough that it must not be able to persist: if RX has not
- * moved for this long after a session came up, the session is torn down with
- * DELBA, TX BA is disabled for the rest of the boot, and the data-path watchdog
- * is allowed to rebuild the link. Losing the feature costs throughput; losing
- * the link costs the machine.
- */
+// Per-session evidence window for DMA backlog or unanswered TCP data.
+// Successful DELBA releases only the affected TIDs.
 #define MW8897_TXBA_KILL_MS               10000u
 /*
  * The slower halves of the data-path loss test (2026-11-08).
