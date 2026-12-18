@@ -1,17 +1,7 @@
 /*
- * WpaNative.cpp - WPA2-PSK supplicant for the native IO80211 route.
- *
- * This is the glue between the proven handshake helpers in this directory
- * (copied from kext/Marvell8897) and ItlMw8897:
- *
- *   assoc request  : RSN IE (CCMP/PSK only)
- *   AP msg1        : ANonce -> SNonce, PTK, EAPOL-Key msg2 (MIC)
- *   AP msg3        : verify MIC, AES-unwrap GTK, build msg4
- *   ordering       : msg4 leaves IN THE CLEAR first, then PTK, then GTK
- *   firmware       : HostCmd 0x005E (KEY_MATERIAL v1 TLV)
- *
- * Enabled only when the boot-arg `mw8897.wpa_psk` is set (8..63 chars), so an
- * open network / the previous behavior is untouched by default.
+ * WPA2-CCMP. Personal uses the HAL four-way handshake. Enterprise
+ * hands EAP and EAPOL-Key to IO80211 and receives only CCMP traffic keys.
+ * Firmware KEY_MATERIAL v2 and the controlled port are shared.
  *
  * This file is included at the end of ItlMw8897.cpp; that is deliberate (the
  * Xcode target lists only ItlMw8897.cpp) and gives the member functions access
@@ -28,6 +18,8 @@
 #define WPA_KEYTYPE_AES      2u
 
 struct MwWpaState {
+    bool     enterprise;  // immutable between association and disconnect
+    UInt8    gtkSlots;
     bool     enabled;
     bool     prepared;
     bool     installed;     /* firmware holds a PTK/GTK from hwInstallKey */
@@ -45,7 +37,7 @@ struct MwWpaState {
      * across associations; resetting msg1Count per association (below) removed
      * that variation and every retry re-sent a byte-identical msg2 with the
      * same ANonce and the same replay counter. Measured 2026-11-06 19:30 on the
-     * iQOO hotspot: wpa.msg2ok=65, wpa.msg3=0, and 65 msg1 retransmissions from
+     * test hotspot: wpa.msg2ok=65, wpa.msg3=0, and 65 msg1 retransmissions from
      * the AP - it was dropping our duplicate msg2. The two counters are now
      * separate on purpose: assocSeq varies the nonce, msg1Count budgets the
      * retransmissions of one handshake.
@@ -55,8 +47,8 @@ struct MwWpaState {
      * Set when the system PMK produced a handshake that never got msg3.
      *
      * airportd hands the same ic_psk to every join, and measured 2026-11-06 it
-     * kept handing over a key that this AP rejects (wpa.pmkfp=de8a847b while the
-     * PMK that actually completed the handshake was 53466174). The user's
+     * kept handing over a key that this AP rejects (wpa.pmkfp=[redacted] while the
+     * PMK that actually completed the handshake was [redacted]). The user's
      * symptom was "switching to another WPA2 AP fails": association succeeded,
      * msg2 went out, msg3 never came. The next association for that SSID now
      * tries the PSK file first, once, before giving up.
@@ -78,7 +70,7 @@ struct MwWpaState {
      * Which network that PSK belongs to (2026-11-02).
      *
      * The file used to hold a single password for the whole kext, so exactly
-     * one WPA2 network could ever be opened - on the target that was the iQOO
+     * one WPA2 network could ever be opened - on the target that was the test
      * hotspot, and every other WPA2 AP failed the 4-way handshake while looking
      * like "this driver cannot connect to anything else". The file now takes one
      * entry per line (`SSID:password`, or a bare password as the default), and
@@ -120,6 +112,300 @@ struct MwWpaState {
 
 static MwWpaState gWpa;
 
+// As with gWpa the 8897 HAL has one instance. chPtrLock protects the
+// control FIFO and key slots, never held across a command or IO80211 call.
+struct MwEapFrame {
+    UInt32 length;
+    UInt8 bytes[sizeof(MwTxPacket::eth)];
+};
+
+struct MwTrafficKey {
+    UInt8 bytes[16], pn[8], index;
+    bool valid;
+};
+
+struct MwEnterprise {
+    MwEapFrame queue[MwRingDepth];
+    UInt32 head, count, generation;
+    MwTrafficKey pending[2], installed[5]; // PTK then GTK slots 0..3
+    UInt32 received, sent, m4, errors;
+    bool pairwiseReady;
+    bool live, clear, failed, authorized;
+    bool busy() const { return clear || pending[0].valid || pending[1].valid; }
+    void reset(bool enable) {
+        const UInt32 next = generation + 1;
+        bzero(this, sizeof(*this));
+        generation = next;
+        live = enable;
+    }
+    bool stage(bool group, UInt32 index, const UInt8 *key, UInt32 len,
+               const UInt8 *rsc, UInt32 rscLen) {
+        if (!key || len != 16 || index > 3 || (!group && index) ||
+            (rscLen && (!rsc || (rscLen != 6 && rscLen != 8)))) return false;
+        MwTrafficKey &slot = pending[group];
+        const MwTrafficKey &old = installed[group ? 1 + index : 0];
+        // A replayed callback must not reset the firmware packet number.
+        if (slot.valid) return slot.index == index && !memcmp(slot.bytes, key, len);
+        if (old.valid && !memcmp(old.bytes, key, len)) return true;
+        bzero(&slot, sizeof(slot));
+        memcpy(slot.bytes, key, len);
+        if (rscLen) memcpy(slot.pn, rsc, 6);
+        slot.index = (UInt8)index;
+        slot.valid = true;
+        return true;
+    }
+    int nextKey(bool drained) const {
+        if (!live || clear || failed || count || !drained || !m4) return -1;
+        if (pending[0].valid) return pairwiseReady ? 0 : -1;
+        return installed[0].valid && pending[1].valid ? 1 : -1;
+    }
+    bool complete(bool group, bool ok) {
+        MwTrafficKey &slot = pending[group];
+        if (!ok) {
+            failed = true;
+            authorized = false;
+            ++errors;
+            bzero(pending, sizeof(pending));
+            return false;
+        }
+        if (!group) pairwiseReady = false;
+        installed[group ? 1 + slot.index : 0] = slot;
+        bzero(&slot, sizeof(slot));
+        if (group && installed[0].valid && !authorized) {
+            authorized = true;
+            return true;
+        }
+        return false;
+    }
+};
+
+static MwEnterprise gEnt;
+// Publish a snapshot to hot paths that can already hold chPtrLock.
+enum { MwEapWork = 1, MwEapOpen = 2 };
+static UInt32 gEapStatus;
+static void mwEapPublishLocked()
+{
+    const UInt32 value = (gEnt.count || gEnt.busy() ? MwEapWork : 0) |
+        (gEnt.live && !gEnt.failed && gEnt.authorized ? MwEapOpen : 0);
+    __atomic_store_n(&gEapStatus, value, __ATOMIC_RELEASE);
+}
+static UInt32 mwEapStatus()
+{
+    return __atomic_load_n(&gEapStatus, __ATOMIC_ACQUIRE);
+}
+
+static bool mwEapValid(const UInt8 *p, UInt32 n, const UInt8 *peer, bool tx)
+{
+    static const UInt8 pae[] = {1, 0x80, 0xc2, 0, 0, 3};
+    if (!p || n < 18 || p[12] != 0x88 || p[13] != 0x8e ||
+        !p[14] || p[14] > 3 ||
+        (memcmp(p + (tx ? 0 : 6), peer, 6) && (!tx || memcmp(p, pae, 6))))
+        return false;
+    const UInt32 len = ((UInt32)p[16] << 8) | p[17];
+    if (len > n - 18) return false;
+    switch (p[15]) {
+        case 0: // EAP packet
+            return len >= 4 && (((UInt32)p[20] << 8) | p[21]) == len;
+        case 1: case 2: return len == 0; // Start, Logoff
+        case 3: // RSN EAPOL-Key, including its key data length
+            return len >= 95 && p[18] == 2 &&
+                (((UInt32)p[111] << 8) | p[112]) == len - 95;
+        default: return false;
+    }
+}
+
+// Called only for a validated outgoing RSN frame. Apple verifies the MIC.
+// Pairwise + MIC + Secure, no ACK/Install/Request/Error, no key data.
+static bool mwIsM4(const UInt8 *p)
+{
+    if (p[15] != 3 || p[16] || p[17] != 95) return false;
+    const UInt16 ki = ((UInt16)p[19] << 8) | p[20];
+    return (ki & 0x1fc8) == 0x0308;
+}
+
+void ItlMw8897::mwRequestEnterprise(bool enabled)
+{
+    __atomic_store_n(&fSoftc.enterpriseWanted, (UInt32)enabled, __ATOMIC_RELEASE);
+}
+
+bool ItlMw8897::mwEnterpriseRequested() const
+{
+    return __atomic_load_n(&fSoftc.enterpriseWanted, __ATOMIC_ACQUIRE) != 0;
+}
+
+bool ItlMw8897::mwEnterpriseActive() const
+{
+    return gWpa.enterprise;
+}
+
+bool ItlMw8897::mwEnterpriseBlocked() const
+{
+    return gWpa.enterprise && (!mwEnterpriseRequested() || mwEapStatus() != MwEapOpen);
+}
+
+void ItlMw8897::mwEnterpriseResetLocked(bool starting)
+{
+    if (gEnt.live || (starting && gWpa.enterprise))
+        gEnt.reset(starting && gWpa.enterprise);
+    mwEapPublishLocked();
+}
+
+bool ItlMw8897::mwEnterpriseRx(const UInt8 *frame, UInt32 len)
+{
+    if (!fSoftc.chPtrLock) return false;
+    IOLockLock(fSoftc.chPtrLock);
+    if (!gEnt.live || gEnt.failed || !mwEnterpriseRequested() || !fSoftc.assocAid ||
+        fSoftc.sta.closing || !mwEapValid(frame, len, fSoftc.sta.peer, false)) {
+        ++gEnt.errors;
+        IOLockUnlock(fSoftc.chPtrLock);
+        return false;
+    }
+    ++gEnt.received;
+    IOLockUnlock(fSoftc.chPtrLock);
+    ++gWpa.eapolSeen;
+    ++gWpa.eapolFromAp;
+    return true;
+}
+
+// main.c:775 and wmm.c:788. Bypass ordinary WMM and A-MSDU even after
+// the controlled port opens. The caller always retains its own mbuf.
+int ItlMw8897::mwEnterpriseOutput(mbuf_t packet)
+{
+    if (!gWpa.enterprise) return 0;
+    UInt8 type[2];
+    const size_t n = mbuf_pkthdr_len(packet);
+    if (n < 14 || mbuf_copydata(packet, 12, 2, type)) return -1;
+    if (type[0] != 0x88 || type[1] != 0x8e) return (mwEapStatus() & MwEapOpen) ? 0 : -1;
+    if (!fSoftc.chPtrLock) return -1;
+    int result = -1;
+    IOLockLock(fSoftc.chPtrLock);
+    if (gEnt.live && !gEnt.failed && mwEnterpriseRequested() && fSoftc.assocAid &&
+        !fSoftc.sta.closing && gEnt.count < MwRingDepth && n <= sizeof(MwEapFrame::bytes)) {
+        MwEapFrame &p = gEnt.queue[(gEnt.head + gEnt.count) % MwRingDepth];
+        if (!mbuf_copydata(packet, 0, n, p.bytes) &&
+            mwEapValid(p.bytes, (UInt32)n, fSoftc.sta.peer, true)) {
+            memcpy(p.bytes + 6, fSoftc.mac, 6);
+            p.length = (UInt32)n;
+            ++gEnt.count;
+            result = 1;
+        } else bzero(&p, sizeof(p));
+    }
+    if (result < 0) ++gEnt.errors;
+    mwEapPublishLocked();
+    IOLockUnlock(fSoftc.chPtrLock);
+    if (result > 0) mwSignalWork();
+    return result;
+}
+
+IOReturn ItlMw8897::mwEnterpriseKey(bool clear, bool group, UInt32 index,
+                                  const UInt8 *key, UInt32 len, const UInt8 *rsc,
+                                  UInt32 rscLen, const UInt8 *peer)
+{
+    static const UInt8 zero[6] = {};
+    static const UInt8 broadcast[6] = {255,255,255,255,255,255};
+    if (!fSoftc.chPtrLock || !peer) return kIOReturnNotReady;
+    IOReturn result = clear ? kIOReturnSuccess : kIOReturnNotReady;
+    IOLockLock(fSoftc.chPtrLock);
+    if (gEnt.live && mwEnterpriseRequested() && fSoftc.assocAid &&
+        fSoftc.ic.ic_state == IEEE80211_S_RUN && !fSoftc.sta.closing &&
+        (!memcmp(peer, zero, 6) || !memcmp(peer, fSoftc.sta.peer, 6) ||
+         (group && !memcmp(peer, broadcast, 6)))) {
+        if (clear) {
+            gEnt.reset(true);
+            gEnt.clear = true;
+            if (fSoftc.ic.ic_bss) fSoftc.ic.ic_bss->ni_port_valid = 0;
+        } else if (!gEnt.failed) {
+            result = gEnt.stage(group, index, key, len, rsc, rscLen)
+                ? kIOReturnSuccess : kIOReturnBadArgument;
+        }
+    }
+    if (result != kIOReturnSuccess) ++gEnt.errors;
+    mwEapPublishLocked();
+    IOLockUnlock(fSoftc.chPtrLock);
+    if (result == kIOReturnSuccess) mwSignalWork();
+    return result;
+}
+
+// Called only by the PCIe worker. Never wait on IO80211 while holding a
+// driver lock. If the ring is full the FIFO retains ownership for retry.
+void ItlMw8897::mwServiceEnterprise()
+{
+    if (!fSoftc.chPtrLock || !fSoftc.assocAid || !mwEnterpriseRequested() ||
+        fSoftc.ic.ic_state != IEEE80211_S_RUN || fSoftc.sta.closing ||
+        fSoftc.linkLostPending || fSoftc.chipGate || fSoftc.cmdInFlight ||
+        !(mwEapStatus() & MwEapWork)) return;
+    const UInt32 token = mwChipTake(&fSoftc, MW_GATE_KEYS, 0, "enterprise");
+    if (!token) return;
+    static MwEapFrame frame; // single worker, no MTU-sized kernel stack copy
+    MwTrafficKey key = {};
+    IOLockLock(fSoftc.chPtrLock);
+    const UInt32 epoch = fSoftc.sta.session(), generation = gEnt.generation;
+    const bool clear = gEnt.clear;
+    const bool send = !clear && gEnt.count && fSoftc.eapolBudget && mwTxBdNotFull();
+    const int slot = gEnt.nextKey(mwTxBdEmpty(fSoftc.txRd));
+    if (send) frame = gEnt.queue[gEnt.head];
+    if (slot >= 0) key = gEnt.pending[slot];
+    IOLockUnlock(fSoftc.chPtrLock);
+
+    bool ok = false;
+    if (clear) {
+        ok = mwWpaClearKeys();
+        gWpa.keysThisAssoc = false;
+    } else if (send) {
+        ok = hwTxSend(frame.bytes, frame.length, 0, 1, epoch, 0);
+    } else if (slot >= 0) {
+        ok = hwInstallKey(WPA_KEYINFO_ENABLED | (slot ? WPA_KEYINFO_MCAST : WPA_KEYINFO_UNICAST),
+                          sizeof(key.bytes), key.bytes, key.index, key.pn);
+    }
+    bool open = false, fail = false;
+    IOLockLock(fSoftc.chPtrLock);
+    if (gEnt.live && gEnt.generation == generation && fSoftc.sta.active(epoch) &&
+        !fSoftc.linkLostPending && mwEnterpriseRequested()) {
+        if (clear) {
+            gEnt.clear = false;
+            if (!ok) {
+                ++gEnt.errors;
+                gEnt.failed = fail = true;
+            }
+        }
+        else if (send && ok) {
+            ++gEnt.sent;
+            if (mwIsM4(frame.bytes)) {
+                ++gEnt.m4;
+                gEnt.pairwiseReady = true;
+            }
+            bzero(&gEnt.queue[gEnt.head], sizeof(frame));
+            gEnt.head = (gEnt.head + 1) % MwRingDepth;
+            --gEnt.count;
+        } else if (slot >= 0) {
+            if (slot) {
+                gWpa.keyResultGtk = ok ? 0 : 0xffff;
+                if (ok) {
+                    if (gWpa.gtkValid) ++gWpa.groupReKeys;
+                    gWpa.gtkValid = true;
+                    gWpa.gtkIdx = key.index;
+                    gWpa.gtkSlots |= 1u << key.index;
+                }
+            } else gWpa.keyResultPtk = ok ? 0 : 0xffff;
+            open = gEnt.complete(slot != 0, ok);
+            fail = !ok;
+        }
+    }
+    mwEapPublishLocked();
+    IOLockUnlock(fSoftc.chPtrLock);
+    bzero(&key, sizeof(key));
+    if (send) bzero(&frame, sizeof(frame));
+    if (fail) {
+        mwWpaSetPort(false);
+        mwWpaClearKeys();
+        if (mwDeauthCurrent()) fSoftc.linkLostPending = 1;
+    } else if (open) {
+        mwWpaSetPort(true);
+    }
+    mwChipPut(&fSoftc, token);
+}
+
+
 /*
  * SNonce without <libkern/OSRandomSource.h> (not present in the 12.7.6 kext
  * SDK). SHA-1 over PMK|ANonce|msg1 counter|chip scratch gives a fresh nonce
@@ -152,14 +438,23 @@ ItlMw8897::mwWpaActive()
     return gWpa.enabled;
 }
 
+// mwifiex join.c/sta_cmdresp.c: a WPA association blocks scans until
+// KEY_MATERIAL confirms the group key. The local data port may open
+// earlier after PTK installation, so do not treat it as proof of GTK.
+bool
+ItlMw8897::mwWpaScanReady()
+{
+    return !gWpa.enabled || gWpa.gtkValid;
+}
+
 /*
  * Ask for one retry with the PSK-file key.
  *
  * Called by the stalled-handshake watchdog: the association succeeded, msg1 and
  * our msg2 happened, and msg3 never came, which on this hardware means the AP
  * rejected our MIC - i.e. the PMK is not this network's password. airportd's key
- * is the usual suspect (measured 2026-11-06: it kept handing over de8a847b for a
- * hotspot that only accepts 53466174), and the file is the only other source
+ * is the usual suspect (measured 2026-11-06: it kept handing over [redacted] for a
+ * hotspot that only accepts [redacted]), and the file is the only other source
  * that can rescue the switch. One attempt per episode; if the file has no entry
  * for this SSID nothing changes.
  */
@@ -167,7 +462,7 @@ void
 ItlMw8897::mwWpaRetryWithFileKey()
 {
     struct ieee80211com *ic = &fSoftc.ic;
-    if (!gWpa.enabled || ic->ic_bss == NULL || gWpa.keySrc != 3)
+    if (!gWpa.enabled || gWpa.enterprise || ic->ic_bss == NULL || gWpa.keySrc != 3)
         return;
     char probe[64];
     bzero(probe, sizeof(probe));
@@ -213,7 +508,7 @@ ItlMw8897::mwWpaRetryWithFileKey()
  * Before this, one password served the whole kext with no idea which network it
  * belonged to, so only the one configured WPA2 AP could ever complete the
  * 4-way handshake - every other WPA2 network failed with no data, which is what
- * "it can only connect to the iQOO hotspot" was.
+ * "it can only connect to the test hotspot" was.
  */
 static bool
 mwWpaReadPskFor(const UInt8 *ssid, UInt32 ssidLen, char *out, UInt32 cap)
@@ -326,6 +621,24 @@ mwWpaReadPskFor(const UInt8 *ssid, UInt32 ssidLen, char *out, UInt32 cap)
     return found;
 }
 
+// ieee80211_choose_rsnparams already narrowed the selected BSS. Do not
+// copy an AP's entire list of suites or an unverified PMKID into ASSOCIATE.
+static void mwBuildRsn(bool enterprise)
+{
+    static const UInt8 rsne[] = {
+        0x30, 20, 1, 0,
+        0x00, 0x0f, 0xac, 0x04,        // group CCMP
+        1, 0, 0x00, 0x0f, 0xac, 0x04,  // pairwise CCMP
+        1, 0, 0x00, 0x0f, 0xac, 0x02,  // default AKM PSK
+        0, 0
+    };
+    memcpy(gWpa.rsn, rsne, sizeof(rsne));
+    if (enterprise) gWpa.rsn[19] = 1;  // 00:0f:ac:1, 802.1X
+    gWpa.rsnLen = sizeof(rsne);
+    gWpa.enabled = gWpa.prepared = true;
+    gWpa.enterprise = enterprise;
+}
+
 bool
 ItlMw8897::mwWpaPrepare()
 {
@@ -344,7 +657,7 @@ ItlMw8897::mwWpaPrepare()
     /*
      * Decide from the firmware's own scan descriptor, not from net80211.
      *
-     * The open iQOO hotspot ends up with ni_rsnie_tlv != NULL even though its
+     * The open test hotspot ends up with ni_rsnie_tlv != NULL even though its
      * descriptor has no RSN element (measured 2026-10-30 20:21: the HAL
      * appended an RSN IE and the AP answered status 46). ieRsn[] is filled from
      * the descriptor at scan time, keyed by BSSID; fall back to the net80211
@@ -358,22 +671,39 @@ ItlMw8897::mwWpaPrepare()
             break;
         }
     }
-    if (rsnKnown ? !rsnOn : (ni->ni_rsnie_tlv == NULL)) {
-        /*
-         * Clear the state left by the previous network, not just refuse.
-         *
-         * Measured 2026-10-30 20:38: switching from 枫 (WPA2) to the open iQOO
-         * AP still appended an RSN IE and the AP answered status 46 every time.
-         * The guard returned here, but gWpa.enabled / gWpa.rsnLen still held 枫's
-         * values, so mwWpaRsnIe() kept handing the old IE to mwAssociate().
-         */
-        gWpa.enabled  = false;
-        gWpa.prepared = false;
-        gWpa.rsnLen   = 0;
-        gWpa.haveAnonce = false;
-        gWpa.msg1Count = 0;
-        return false;   /* open AP: a cached PSK must not be appended */
+    const bool enterprise = mwEnterpriseRequested();
+    if (enterprise || gWpa.enterprise) {
+        const UInt32 serial = gWpa.assocSeq;
+        bzero(&gWpa, sizeof(gWpa));
+        gWpa.assocSeq = serial;
     }
+    if (enterprise) {
+        if ((rsnKnown && !rsnOn) || !(ni->ni_rsnprotos & IEEE80211_PROTO_RSN) ||
+            !(ni->ni_rsnakms & IEEE80211_AKM_8021X) ||
+            !(ni->ni_rsnciphers & IEEE80211_CIPHER_CCMP) ||
+            ni->ni_rsngroupcipher != IEEE80211_CIPHER_CCMP ||
+            (ni->ni_rsncaps & IEEE80211_RSNCAP_MFPR)) return false;
+        IEEE80211_ADDR_COPY(gWpa.ap, ni->ni_bssid);
+        IEEE80211_ADDR_COPY(gWpa.sta, ic->ic_myaddr);
+        ++gWpa.assocSeq;
+        mwBuildRsn(true);
+        ni->ni_port_valid = 0;
+        gWpa.keyResultPtk = gWpa.keyResultGtk = 0xffff;
+#ifdef USE_APPLE_SUPPLICANT
+        bzero(ic->ic_rsn_ie_override, sizeof(ic->ic_rsn_ie_override));
+        memcpy(ic->ic_rsn_ie_override, gWpa.rsn, gWpa.rsnLen);
+        return true;
+#else
+        return false;
+#endif
+    }
+    if (rsnKnown ? !rsnOn : !(ni->ni_rsnprotos & IEEE80211_PROTO_RSN)) {
+        mwWpaForget();
+        return !(ic->ic_flags & IEEE80211_F_RSNON) &&
+               !(ni->ni_capinfo & IEEE80211_CAPINFO_PRIVACY);
+    }
+    if (ni->ni_supported_rsnakms && !(ni->ni_supported_rsnakms & IEEE80211_AKM_PSK))
+        return false;
 
     /*
      * The PMK from macOS, when there is one (2026-11-06).
@@ -435,7 +765,7 @@ ItlMw8897::mwWpaPrepare()
          * preliminary association or when the keychain has nothing for this
          * SSID; fix20 also refuses to set F_PSK for a non-32-byte key, and
          * this guard keeps a 32-byte all-zero buffer from reaching the PRF.
-         * Measured 2026-11-06: wpa.pmkfp=de8a847b is SHA-1 of 32 zero bytes,
+         * Measured 2026-11-06: wpa.pmkfp=[redacted] is SHA-1 of 32 zero bytes,
          * and that PMK produced msg1/msg2 but never msg3 - exactly "password
          * entered, handshake never completes".
          */
@@ -552,21 +882,7 @@ ItlMw8897::mwWpaPrepare()
     IEEE80211_ADDR_COPY(gWpa.ap, ni->ni_bssid);
     IEEE80211_ADDR_COPY(gWpa.sta, ic->ic_myaddr);
 
-    static const UInt8 body[20] = {
-        0x01, 0x00,                         /* version 1 */
-        0x00, 0x0f, 0xac, 0x04,             /* group cipher: CCMP */
-        0x01, 0x00,                         /* one pairwise suite */
-        0x00, 0x0f, 0xac, 0x04,             /* pairwise: CCMP */
-        0x01, 0x00,                         /* one AKM */
-        0x00, 0x0f, 0xac, 0x02,             /* AKM: PSK */
-        0x00, 0x00                          /* no RSN capabilities */
-    };
-    gWpa.rsn[0] = 0x30;                       /* WLAN_EID_RSN */
-    gWpa.rsn[1] = (UInt8)sizeof(body);
-    memcpy(gWpa.rsn + 2, body, sizeof(body));
-    gWpa.rsnLen = (UInt32)sizeof(body) + 2;    /* full element, for msg2 */
-    gWpa.enabled = true;
-    gWpa.prepared = true;
+    mwBuildRsn(false);
     gWpa.keysThisAssoc = false;   /* cleared for every new association */
     gWpa.assocSeq++;
     gWpa.haveAnonce = false;
@@ -592,7 +908,7 @@ ItlMw8897::mwWpaRsnIe(UInt8 *out, UInt32 cap)
 
 bool
 ItlMw8897::hwInstallKey(UInt16 keyInfo, UInt16 keyLen, const UInt8 *key,
-                        UInt8 keyIdx)
+                        UInt8 keyIdx, const UInt8 *pn)
 {
     if (key == NULL || keyLen == 0 || keyLen > 32)
         return false;
@@ -628,20 +944,23 @@ ItlMw8897::hwInstallKey(UInt16 keyInfo, UInt16 keyLen, const UInt8 *key,
      * The GTK index comes from msg3's key_info bits 4..5; the AP encrypts
      * broadcast/multicast with exactly that index. Installing it at 0 made the
      * AP unable to decrypt our broadcast ARP - measured 22:34: the AP kept
-     * ARPing for 10.226.210.220 although we answered every request, so it never
+     * ARPing for the client address although we answered every request, so it never
      * learned our MAC and could not deliver any unicast reply either.
      */
     body[12] = (UInt8)(keyIdx & 0x0f);      /* key_idx */
     body[13] = 2;                           /* KEY_TYPE_ID_AES */
-    *(UInt16 *)(body + 14) = info;
-    memset(body + 16, 0, 8);                /* pn[WPA_PN_SIZE] */
+    // sta_cmd.c:723-765, KEY_DEFAULT until the first group key.
+    *(UInt16 *)(body + 14) = info | (gWpa.enterprise && !gWpa.gtkValid ? 0x0008 : 0);
+    if (pn) memcpy(body + 16, pn, 6);  // CCMP receive packet number, little endian
     *(UInt16 *)(body + 24) = keyLen;
     memcpy(body + 26, key, keyLen);
 
-    UInt8 *resp = NULL;
+    MwCmdReply resp;
     UInt16 size = 0, result = 0;
-    if (!hwSendCommand(HOSTCMD_KEY_MATERIAL, 1, 58,
-                       body, 2000, &resp, &size, &result)) {
+    const bool answered = hwSendCommand(HOSTCMD_KEY_MATERIAL, 1, 58,
+                                        body, 2000, resp, &size, &result);
+    bzero(body, sizeof(body));
+    if (!answered) {
         MWLOG("wpa: KEY_MATERIAL info=0x%04x len=%u: no response",
               keyInfo, (unsigned)keyLen);
         return false;
@@ -689,10 +1008,10 @@ ItlMw8897::hwRemoveKey(bool group, UInt8 keyIdx)
     *(UInt16 *)(body + 14) =
         (UInt16)(WPA_KEYINFO_MCAST | WPA_KEYINFO_UNICAST);
 
-    UInt8 *resp = NULL;
+    MwCmdReply resp;
     UInt16 size = 0, result = 0;
     if (!hwSendCommand(HOSTCMD_KEY_MATERIAL, 1, 16, body, 1000,
-                       &resp, &size, &result)) {
+                       resp, &size, &result)) {
         MWLOG("wpa: KEY_MATERIAL REMOVE %s idx=%u: no response",
               group ? "group" : "pairwise", (unsigned)(group ? keyIdx : 0));
         return false;
@@ -708,20 +1027,25 @@ ItlMw8897::hwRemoveKey(bool group, UInt8 keyIdx)
  * them. The pair (mac, idx) matches the install path: pairwise at BSSID/0,
  * group at broadcast/gtkIdx (msg3 key_info bits 4..5).
  */
-void
+bool
 ItlMw8897::mwWpaClearKeys()
 {
     if (!gWpa.installed)
-        return;
+        return true;
     const bool ptk = hwRemoveKey(false, 0);
     bool gtk = true;
-    if (gWpa.gtkValid)
+    if (gWpa.enterprise) {
+        for (UInt8 i = 0; i < 4; ++i)
+            if (gWpa.gtkSlots & (1u << i)) gtk = hwRemoveKey(true, i) && gtk;
+        gWpa.gtkSlots = 0;
+    } else if (gWpa.gtkValid)
         gtk = hwRemoveKey(true, gWpa.gtkIdx);
     gWpa.installed = false;
     gWpa.gtkValid = false;
     mwWpaSetPort(false);
     fSoftc.swKeyRemove++;
     mwTrace((ptk && gtk) ? "keyremove ok" : "keyremove FAIL");
+    return ptk && gtk;
 }
 
 /*
@@ -735,6 +1059,8 @@ ItlMw8897::mwWpaClearKeys()
 void
 ItlMw8897::mwWpaForget()
 {
+    gWpa.enterprise = false;
+    gWpa.gtkSlots = 0;
     gWpa.installed  = false;
     gWpa.gtkValid   = false;
     gWpa.enabled    = false;
@@ -752,13 +1078,17 @@ ItlMw8897::mwWpaSetPort(bool up)
     if (ic->ic_bss == NULL)
         return;
     ic->ic_bss->ni_port_valid = up ? 1 : 0;
-    ic->ic_bss->ni_rsncipher = IEEE80211_CIPHER_USEGROUP;
+    ic->ic_bss->ni_rsncipher = gWpa.enterprise ? IEEE80211_CIPHER_CCMP : IEEE80211_CIPHER_USEGROUP;
     MWLOG("wpa: local port %s", up ? "OPEN (keys installed)" : "closed");
     /* Upstream itlwm posts this once the RSN handshake has completed
      * (AirportSTAIOCTL.cpp:294-298); airportd waits for it before the link is
      * considered usable. */
-    if (up)
-        itlwm_post_rsn_done();
+    if (up && gWpa.enterprise) {
+        ic->ic_bss->ni_rsn_supp_state = RNSA_SUPP_PTKDONE;
+        ic->ic_bss->ni_flags |= IEEE80211_NODE_TXRXPROT;
+        ic->ic_bss->ni_assoc_fail = 0;
+    }
+    if (up) itlwm_post_rsn_done();
 }
 
 /*
@@ -811,42 +1141,28 @@ ItlMw8897::mwWpaPublishStatus()
                             (unsigned long long)gWpa.groupReKeys, 32);
     fSoftc.dev->setProperty("mw8897.wpa.grouprekeyfail",
                             (unsigned long long)gWpa.groupReKeyFail, 32);
-    /*
-     * Key fingerprints, 8 hex characters each, first four bytes of SHA-1.
-     *
-     * "The handshake starts and no msg3 ever comes" has exactly two possible
-     * owners: the AP rejects our msg2 (wrong PMK/PTK, so a wrong MIC) or msg2
-     * never reaches it. Both look identical from the counters, and this machine
-     * loses whole boots of the unified log. SHA-1(pmk) can be compared with
-     * `pskfp.py` (PBKDF2 of the password in the PSK file) without either side
-     * printing the key: equal fingerprints mean the driver is using exactly the
-     * password that file holds, different ones mean the system handed over a
-     * different key. SHA-1(snonce) answers the other half - whether consecutive
-     * associations really do send different msg2s.
-     */
-    {
-        UInt8 d[20];
-        char hex[9];
-        static const char hx[] = "0123456789abcdef";
-        wpaSha1(gWpa.pmk, 32, d);
-        for (int i = 0; i < 4; i++) {
-            hex[2 * i]     = hx[(d[i] >> 4) & 0xF];
-            hex[2 * i + 1] = hx[d[i] & 0xF];
-        }
-        hex[8] = '\0';
-        fSoftc.dev->setProperty("mw8897.wpa.pmkfp", hex);
-        wpaSha1(gWpa.snonce, 32, d);
-        for (int i = 0; i < 4; i++) {
-            hex[2 * i]     = hx[(d[i] >> 4) & 0xF];
-            hex[2 * i + 1] = hx[d[i] & 0xF];
-        }
-        hex[8] = '\0';
-        fSoftc.dev->setProperty("mw8897.wpa.snoncefp", hex);
-    }
+    fSoftc.dev->setProperty("mw8897.wpa.enterprise", (UInt32)gWpa.enterprise, 32);
+    fSoftc.dev->setProperty("mw8897.wpa.eapRx", gEnt.received, 32);
+    fSoftc.dev->setProperty("mw8897.wpa.eapTx", gEnt.sent, 32);
+    fSoftc.dev->setProperty("mw8897.wpa.eapM4", gEnt.m4, 32);
+    fSoftc.dev->setProperty("mw8897.wpa.eapErrors", gEnt.errors, 32);
     fSoftc.dev->setProperty("mw8897.rx.rd",
                             (unsigned long long)fSoftc.rxRd, 32);
     fSoftc.dev->setProperty("mw8897.rx.frames",
                             (unsigned long long)fSoftc.rxFrames, 32);
+    /* RX Block Ack reorder counters (mwRxReorInsert/Service). in = frames
+     * buffered, fwd = delivered from the tables, drop = old/duplicate/overlap,
+     * ooo = arrived out of order, flush = timeout flushes. */
+    fSoftc.dev->setProperty("mw8897.rxreor.in",
+                            (unsigned long long)fSoftc.rxReorIn, 32);
+    fSoftc.dev->setProperty("mw8897.rxreor.fwd",
+                            (unsigned long long)fSoftc.rxReorFwd, 32);
+    fSoftc.dev->setProperty("mw8897.rxreor.drop",
+                            (unsigned long long)fSoftc.rxReorDrop, 32);
+    fSoftc.dev->setProperty("mw8897.rxreor.ooo",
+                            (unsigned long long)fSoftc.rxReorOoo, 32);
+    fSoftc.dev->setProperty("mw8897.rxreor.flush",
+                            (unsigned long long)fSoftc.rxReorFlush, 32);
     fSoftc.dev->setProperty("mw8897.hb",
                             (unsigned long long)(++fSoftc.statusSeq), 32);
     fSoftc.dev->setProperty("mw8897.rx.wr",
@@ -888,33 +1204,19 @@ ItlMw8897::mwWpaPublishStatus()
      * because airportd asks for FAST scans and answers those from the cache. */
     fSoftc.dev->setProperty("mw8897.scan.auto",
                             (unsigned long long)fSoftc.autoScans, 32);
+    /* Connected 0x0107 sweeps (refresh while associated, 2026-12-17). */
+    fSoftc.dev->setProperty("mw8897.scan.ext",
+                            (unsigned long long)fSoftc.extScans, 32);
+    fSoftc.dev->setProperty("mw8897.scan.extfail",
+                            (unsigned long long)fSoftc.extScanFails, 32);
+    fSoftc.dev->setProperty("mw8897.scan.extchunks",
+                            (unsigned long long)fSoftc.extScanChunks, 32);
+    fSoftc.dev->setProperty("mw8897.scan.ui",
+                            (unsigned long long)fSoftc.uiScanActive, 32);
     fSoftc.dev->setProperty("mw8897.ic.mgttimer",
                             (unsigned long long)fSoftc.ic.ic_mgt_timer, 32);
     fSoftc.dev->setProperty("mw8897.ic.flags",
                             (unsigned long long)fSoftc.ic.ic_flags, 32);
-    fSoftc.dev->setProperty("mw8897.rssi.raw",
-                            (unsigned long long)fSoftc.rssiRaw, 32);
-    /*
-     * Magnitude of dBm, i.e. 49 for a -49 dBm link. The counter used to be
-     * truncated to a byte before being widened, so it read 207 (0xCF) for the
-     * same link even though ni_rssi - the value the UI actually uses - was
-     * correct. Published as a positive number because OSNumber has no sign.
-     */
-    fSoftc.dev->setProperty("mw8897.rssi.dbm",
-                            (unsigned long long)(-((SInt32)fSoftc.rssiDbm)), 32);
-    fSoftc.dev->setProperty("mw8897.rssi.norm",
-                            (unsigned long long)(fSoftc.ic.ic_bss
-                                ? fSoftc.ic.ic_bss->ni_rssi : 0), 32);
-    fSoftc.dev->setProperty("mw8897.rssi.f0",
-                            (unsigned long long)fSoftc.rssiField[0], 32);
-    fSoftc.dev->setProperty("mw8897.rssi.f1",
-                            (unsigned long long)fSoftc.rssiField[1], 32);
-    fSoftc.dev->setProperty("mw8897.rssi.f2",
-                            (unsigned long long)fSoftc.rssiField[2], 32);
-    fSoftc.dev->setProperty("mw8897.rssi.f3",
-                            (unsigned long long)fSoftc.rssiField[3], 32);
-    fSoftc.dev->setProperty("mw8897.rssi.updates",
-                            (unsigned long long)fSoftc.rssiUpdates, 32);
     fSoftc.dev->setProperty("mw8897.scan.seen",
                             (unsigned long long)fSoftc.scanSeenCount, 32);
     fSoftc.dev->setProperty("mw8897.dma.mapped",
@@ -1054,7 +1356,7 @@ ItlMw8897::mwWpaPublishStatus()
 bool
 ItlMw8897::mwWpaHandleEapol(const UInt8 *eth, UInt32 len)
 {
-    if (!gWpa.enabled || eth == NULL)
+    if (!gWpa.enabled || gWpa.enterprise || eth == NULL)
         return false;
     if (len < 14)
         return false;
@@ -1086,7 +1388,8 @@ ItlMw8897::mwWpaHandleEapol(const UInt8 *eth, UInt32 len)
     wpaSetEapolEndian(1, 1);
     const UInt16 ki = (UInt16)((e[5] << 8) | e[6]);
 
-    auto sendEapol = [this](const UInt8 *payload, UInt32 n) -> bool {
+    const UInt32 session = fSoftc.sta.session();
+    auto sendEapol = [this, session](const UInt8 *payload, UInt32 n) -> bool {
         if (payload == NULL || n == 0 || n > 512)
             return false;
         UInt8 frame[14 + 512];
@@ -1095,7 +1398,7 @@ ItlMw8897::mwWpaHandleEapol(const UInt8 *eth, UInt32 len)
         frame[12] = 0x88;
         frame[13] = 0x8e;
         memcpy(frame + 14, payload, n);
-        const bool ok = hwTxSend(frame, 14 + n, 0);
+        const bool ok = hwTxSend(frame, 14 + n, 0, 1, session, 0);
         /*
          * The handshake runs on the RX service thread, not inside mwStartTask's
          * submission burst, so nobody else is going to ring the doorbell: kick

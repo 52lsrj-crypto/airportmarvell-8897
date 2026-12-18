@@ -1,21 +1,37 @@
-# fix20 — WPA2 key entry fix
+# V1.0.0 · Marvell 88W8897 · WPA2-Enterprise on Monterey
 
-This release fixes WPA2 key handling for the Marvell 88W8897. The driver now treats the association key from airportd as a PMK only when `key_len` is 32 bytes. An empty or other-length key clears the PSK flag and falls back to the PSK file or boot-arg, and an all-zero system PMK is ignored. Previously the empty buffer was used as the PMK, the AP rejected the resulting msg2, msg3 never arrived, and DHCP could not start.
+V1.0.0 brings WPA2-Enterprise to the native macOS Wi-Fi menu and moves installation to OpenCore. On a Surface Pro 4 running Monterey 12.7.6, the earlier LINK40 build authenticated, obtained a DHCP lease and completed HTTPS requests over Wi-Fi.
 
-## Hardware validation
+## Download
 
-On one Surface Pro 4 running macOS 12.7.6, the rebooted system associated on 5 GHz and completed the four-way handshake with the system-supplied key: `wpa.src=3`, `pmkfp=53466174` (not the zero-key `de8a847b`), `msg1=1`, `msg2ok=2`, `msg3=1`, `keyptk=0`, `keygtk=0`, `installed=1`. `port.open=1`; DHCP BOUND, gateway ping 3/3, HTTP 200. Test notes omit private addresses, SSIDs and credential values.
+| System | Release |
+|---|---|
+| macOS 12 Monterey · x86_64 | [AirportItlwm-88W8897-macOS12-Monterey-20261218-V1.0.0-Release.zip](https://github.com/Xiufeng-dev/Marvell8897AirportItlwm/releases/download/V1.0.0/AirportItlwm-88W8897-macOS12-Monterey-20261218-V1.0.0-Release.zip) |
 
-Only WPA2-Personal with CCMP is implemented; WPA3-SAE, networks requiring PMF/802.11w, TKIP group ciphers and 802.1X/enterprise authentication are not supported. These results are from one machine and do not establish long-term stability or compatibility with other hardware or macOS releases.
+[Source and build instructions](../BUILD_INFO.md) · [Changelog](../CHANGELOG.md)
 
-## Package verification
+## Current implementation
 
-- ZIP SHA-256: `c093a835822078eb24058b0fcd7397786e3ed4342497af2a5a6232d5ca1b77e2`
-- Kext SHA-256: `c4a3b79f942c9a32236b9f6bd362a1060445ff7900c3ba0fe0a61fa57e1af9d7`
-- Source hashes: [`BUILD_INFO.md`](../BUILD_INFO.md)
+- **Wi-Fi** — AirportItlwm connects the macOS network stack to the 88W8897 PCIe firmware.
+- **WPA2** — macOS handles enterprise credentials and certificate checks. The driver also supports WPA2-Personal. Both paths require CCMP.
 
-Bilingual README and changelog; test notes anonymized; Marvell firmware notice included in the ZIP.
+## V1.0.0 changes
 
-The ZIP now includes `install.sh`. Extract the archive and run `sudo bash install.sh` from that folder; it verifies the binary hash, backs up an existing kext, installs it, waits for the privacy approval, commits the auxiliary collection and offers to reboot. The manual commands also changed: remove the old bundle before copying, and do not pass `-z` to `kmutil load` (it skips the approval check).
+- **Identity** — The controller and network interface use the hardware address reported by the card.
+- **Link information** — The driver reports channel width and firmware rate samples separately.
+- **Installation** — OpenCore injects one AirportItlwm.kext. The old AuxKC installer is retired.
+- **Build information** — The driver banner and Info.plist identify the same source revision.
 
-Read the included `README.md` before installation. This experimental package targets AirportItlwm for Monterey on a Surface Pro 4 with Marvell 88W8897. Firmware use is limited to Marvell silicon products; the required notice and restrictions are included as `THIRD_PARTY_NOTICES.md`.
+**On hardware so far** · LINK40 reported VHT40 transmit rates of 360 and 400 Mbps. Gateway ping went unanswered despite successful HTTPS. The V1.0.0 binary passed build and layout checks. Boot, sleep and sustained traffic tests remain pending for this binary.
+
+## Sources and credits
+
+- [OpenIntelWireless/itlwm](https://github.com/OpenIntelWireless/itlwm/tree/v2.2.0) provides the native Wi-Fi integration.
+- [Linux mwifiex](https://github.com/torvalds/linux/tree/master/drivers/net/wireless/marvell/mwifiex) provides the hardware reference.
+- [Eric-AirportItlwm](https://github.com/Ersiter/Eric-AirportItlwm) inspired the build identifier and release layout.
+
+## Install and feedback
+
+Back up a bootable EFI. Follow the [OpenCore instructions](../README.md#install) and read the included [firmware terms](../THIRD_PARTY_NOTICES.md). Keep only one matching driver enabled.
+
+[Report issues](https://github.com/Xiufeng-dev/Marvell8897AirportItlwm/issues) with your hardware, macOS version and steps to reproduce. Remove network identifiers and credentials first.

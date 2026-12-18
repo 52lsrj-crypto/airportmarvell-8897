@@ -39,8 +39,8 @@ MARVELL, ITS AFFILIATES AND THEIR SUPPLIERS DISCLAIM ANY WARRANTY THAT THE
 DELIVERABLES WILL OPERATE WITHOUT INTERRUPTION OR BE ERROR-FREE.
 ```
 
-The fix19 kext embeds this firmware. The release package is accompanied by this notice through this file and the GitHub Release description.
+AirportItlwm.kext embeds this firmware. The release includes this notice.
 
-## fix19 source correspondence
+## Source correspondence
 
-The fix19 kext binary SHA-256 is recorded in `BUILD_INFO.md`. All project HAL and overlay source files listed there match the build-record hashes. The firmware image is a separately licensed binary input; its generated C wrapper is not distributed as GPL source. The unmodified AirportItlwm v2.2.0 upstream tree remains available from OpenIntelWireless and is not vendored here.
+The release source includes the HAL, overlay, build scripts and original firmware binary. The generated wrapper remains subject to the firmware terms. Build against OpenIntelWireless/itlwm v2.2.0 and its MacKernelSDK submodule.

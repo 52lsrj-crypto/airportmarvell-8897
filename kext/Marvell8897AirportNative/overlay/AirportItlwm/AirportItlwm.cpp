@@ -23,6 +23,9 @@
  */
 #include <HAL/ItlMw8897.hpp>
 
+/* Concrete mw8897 HAL, for the scan-request hook in fakeScanDone. */
+static ItlMw8897 *sMwHal;
+
 #define super IO80211Controller
 OSDefineMetaClassAndStructors(AirportItlwm, IO80211Controller);
 OSDefineMetaClassAndStructors(CTimeout, OSObject)
@@ -35,6 +38,7 @@ bool AirportItlwm::init(OSDictionary *properties)
     bool ret = super::init(properties);
     awdlSyncEnable = true;
     power_state = 0;
+    fNetIf = nullptr;
     memset(geo_location_cc, 0, sizeof(geo_location_cc));
     return ret;
 }
@@ -91,7 +95,9 @@ IOService* AirportItlwm::probe(IOService *provider, SInt32 *score)
     if (!isMatch && ItlMw8897::mw8897_match(device)) {
         /* Panic guard: isMatch must never be true with a NULL fHalService,
          * because start() dereferences it (fHalService->attach()). */
-        fHalService = ItlMw8897::create();
+        ItlMw8897 *mw = static_cast<ItlMw8897 *>(ItlMw8897::create());
+        fHalService = mw;
+        sMwHal = mw;
         isMatch = (fHalService != NULL);
     }
     if (isMatch) {
@@ -149,6 +155,11 @@ IONetworkInterface *AirportItlwm::createInterface()
     return netif;
 }
 
+ItlMw8897 *AirportItlwm::marvell() const
+{
+    return sMwHal && sMwHal == fHalService ? sMwHal : nullptr;
+}
+
 void AirportItlwm::associateSSID(uint8_t *ssid, uint32_t ssid_len, const struct ether_addr &bssid, uint32_t authtype_lower, uint32_t authtype_upper, uint8_t *key, uint32_t key_len, int key_index) 
 {
     struct ieee80211com *ic = fHalService->get80211Controller();
@@ -184,18 +195,27 @@ void AirportItlwm::associateSSID(uint8_t *ssid, uint32_t ssid_len, const struct 
         wpa.i_protos |= IEEE80211_WPA_PROTO_WPA2;
         authtype_upper |= APPLE80211_AUTHTYPE_WPA2_PSK;// hack
     }
-    // AUTHTYPE_WPA3_ENTERPRISE AUTHTYPE_WPA3_FT_ENTERPRISE
-    if (authtype_upper == APPLE80211_AUTHTYPE_WPA3_ENTERPRISE || authtype_upper == APPLE80211_AUTHTYPE_WPA3_FT_ENTERPRISE) {
-        wpa.i_protos |= IEEE80211_WPA_PROTO_WPA2;
-        authtype_upper |= APPLE80211_AUTHTYPE_WPA2;// hack
+    const bool enterprise = marvell() && (authtype_upper & APPLE80211_AUTHTYPE_WPA2);
+    if (marvell())
+        marvell()->mwRequestEnterprise(enterprise);
+    if (enterprise) {
+        // One association has one AKM. Never feed an EAP identity or an
+        // earlier personal PMK to the PSK supplicant.
+        bzero(ic->ic_psk, sizeof(ic->ic_psk));
+        ic->ic_flags &= ~IEEE80211_F_PSK;
+        wpa.i_enabled = 1;
+        wpa.i_protos = IEEE80211_WPA_PROTO_WPA2;
+        wpa.i_akms = IEEE80211_WPA_AKM_8021X;
+        wpa.i_ciphers = wpa.i_groupcipher = IEEE80211_WPA_CIPHER_CCMP;
+        ieee80211_ioctl_setwpaparms(ic, &wpa);
     }
-    
+
     if (authtype_upper & (APPLE80211_AUTHTYPE_WPA | APPLE80211_AUTHTYPE_WPA_PSK | APPLE80211_AUTHTYPE_WPA2 | APPLE80211_AUTHTYPE_WPA2_PSK | APPLE80211_AUTHTYPE_SHA256_PSK | APPLE80211_AUTHTYPE_SHA256_8021X)) {
         XYLog("%s %d\n", __FUNCTION__, __LINE__);
         wpa.i_protos = IEEE80211_WPA_PROTO_WPA1 | IEEE80211_WPA_PROTO_WPA2;
     }
     
-    if (authtype_upper & (APPLE80211_AUTHTYPE_WPA_PSK | APPLE80211_AUTHTYPE_WPA2_PSK | APPLE80211_AUTHTYPE_SHA256_PSK)) {
+    if (!enterprise && (authtype_upper & (APPLE80211_AUTHTYPE_WPA_PSK | APPLE80211_AUTHTYPE_WPA2_PSK | APPLE80211_AUTHTYPE_SHA256_PSK))) {
         XYLog("%s %d\n", __FUNCTION__, __LINE__);
         wpa.i_akms |= IEEE80211_WPA_AKM_PSK | IEEE80211_WPA_AKM_SHA256_PSK;
         wpa.i_enabled = 1;
@@ -208,7 +228,7 @@ void AirportItlwm::associateSSID(uint8_t *ssid, uint32_t ssid_len, const struct 
          * buffer. fix19 and earlier copied those 32 bytes unconditionally,
          * so the HAL answered msg1 with an all-zero PMK: the AP rejected
          * msg2, msg3 never arrived, the firmware port stayed closed and DHCP
-         * could not start. That is also what produced wpa.pmkfp=de8a847b
+         * could not start. That is also what produced wpa.pmkfp=[redacted]
          * (SHA-1 of 32 zero bytes).
          *
          * 8..63 bytes is a passphrase, not a PMK. The HAL's PSK file and
@@ -226,7 +246,7 @@ void AirportItlwm::associateSSID(uint8_t *ssid, uint32_t ssid_len, const struct 
         }
         ieee80211_ioctl_setwpaparms(ic, &wpa);
     }
-    if (authtype_upper & (APPLE80211_AUTHTYPE_WPA | APPLE80211_AUTHTYPE_WPA2 | APPLE80211_AUTHTYPE_SHA256_8021X)) {
+    if (!marvell() && (authtype_upper & (APPLE80211_AUTHTYPE_WPA | APPLE80211_AUTHTYPE_WPA2 | APPLE80211_AUTHTYPE_SHA256_8021X))) {
         XYLog("%s %d\n", __FUNCTION__, __LINE__);
         wpa.i_akms |= IEEE80211_WPA_AKM_8021X | IEEE80211_WPA_AKM_SHA256_8021X;	
         wpa.i_enabled = 1;
@@ -373,7 +393,11 @@ createMediumTables(const IONetworkMedium **primary)
         return false;
     }
     
-    medium = IONetworkMedium::medium(0x80, 11000000);
+    medium = IONetworkMedium::medium(kIOMediumIEEE80211Auto, 0);
+    if (!medium) {
+        mediumDict->release();
+        return false;
+    }
     IONetworkMedium::addMedium(mediumDict, medium);
     medium->release();
     if (primary) {
@@ -535,13 +559,6 @@ bool AirportItlwm::start(IOService *provider)
         releaseAll();
         return false;
     }
-    if (!attachInterface((IONetworkInterface **)&fNetIf, true)) {
-        XYLog("attach to interface fail\n");
-        fHalService->detach(pciNub);
-        super::stop(pciNub);
-        releaseAll();
-        return false;
-    }
     fWatchdogWorkLoop = IOWorkLoop::workLoop();
     if (fWatchdogWorkLoop == NULL) {
         XYLog("init watchdog workloop fail\n");
@@ -565,6 +582,26 @@ bool AirportItlwm::start(IOService *provider)
     setLinkStatus(kIONetworkLinkValid);
     if (TAILQ_EMPTY(&fHalService->get80211Controller()->ic_ess))
         fHalService->get80211Controller()->ic_flags |= IEEE80211_F_AUTO_JOIN;
+    // The Marvell firmware owns the permanent address. Defer the entire
+    // interface publication to its worker, including configureInterface().
+    if (marvell() ? marvell()->mwStartInterface() : publishStation()) return true;
+    fHalService->detach(pciNub);
+    super::stop(pciNub);
+    releaseAll();
+    return false;
+}
+
+extern "C" bool itlwm_attach_ready(IOEthernetController *controller)
+{
+    AirportItlwm *ctl = sNotifyController;
+    return ctl && ctl == controller && ctl->publishStation();
+}
+
+bool AirportItlwm::publishStation()
+{
+    if (isInactive() || !fHalService || fNetIf) return false;
+    if (!attachInterface((IONetworkInterface **)&fNetIf, false) || !fNetIf)
+        return false;
     registerService();
     fNetIf->registerService();
     return true;
@@ -580,6 +617,22 @@ void AirportItlwm::watchdogAction(IOTimerEventSource *timer)
 void AirportItlwm::fakeScanDone(OSObject *owner, IOTimerEventSource *sender)
 {
     AirportItlwm *that = (AirportItlwm *)owner;
+    /*
+     * 2026-12-17: upstream's setSCAN_REQ() answers APPLE80211_SCAN_TYPE_FAST
+     * (the Wi-Fi menu click) with this 100 ms timer and never touches the
+     * radio. On the 8897 the HAL can now sweep while associated (HostCmd
+     * 0x0107), so wait for that sweep and post SCAN_DONE only once ic_tree is
+     * fresh. mwScanForUi() returns false straight away when unassociated, when
+     * a recent sweep is still fresh, or after its deadline, so airportd is
+     * never left waiting indefinitely.
+     */
+    if (sMwHal != NULL && sMwHal->mwScanForUi()) {
+        if (sender != NULL) {
+            sender->setTimeoutMS(120);
+            sender->enable();
+        }
+        return;
+    }
     that->getNetworkInterface()->postMessage(APPLE80211_M_SCAN_DONE);
 }
 
@@ -639,12 +692,13 @@ void AirportItlwm::stop(IOService *provider)
 {
     XYLog("%s\n", __FUNCTION__);
     struct _ifnet *ifp = &fHalService->get80211Controller()->ic_ac.ac_if;
+    if (sNotifyController == this) sNotifyController = nullptr;
     super::stop(provider);
-    disableAdapter(fNetIf);
+    if (fNetIf) disableAdapter(fNetIf);
     setLinkStatus(kIONetworkLinkValid);
     fHalService->detach(pciNub);
     ether_ifdetach(ifp);
-    detachInterface(fNetIf, true);
+    if (fNetIf) detachInterface(fNetIf, true);
     OSSafeReleaseNULL(fNetIf);
     releaseAll();
 }
@@ -703,6 +757,8 @@ setLinkStateGated(OSObject *target, void *arg0, void *arg1, void *arg2, void *ar
 void AirportItlwm::releaseAll()
 {
     if (fHalService) {
+        if (sMwHal == fHalService)
+            sMwHal = NULL;
         fHalService->release();
         fHalService = NULL;
     }
@@ -738,6 +794,8 @@ void AirportItlwm::free()
 {
     XYLog("%s\n", __FUNCTION__);
     if (fHalService != NULL) {
+        if (sMwHal == fHalService)
+            sMwHal = NULL;
         fHalService->release();
         fHalService = NULL;
     }
@@ -792,7 +850,7 @@ void AirportItlwm::disableAdapter(IONetworkInterface *netif)
 
 IOReturn AirportItlwm::getHardwareAddress(IOEthernetAddress *addrP)
 {
-    if (IEEE80211_ADDR_EQ(etheranyaddr, fHalService->get80211Controller()->ic_myaddr))
+    if (!addrP || !fHalService || IEEE80211_ADDR_EQ(etheranyaddr, fHalService->get80211Controller()->ic_myaddr))
         return kIOReturnError;
     else {
         IEEE80211_ADDR_COPY(addrP, fHalService->get80211Controller()->ic_myaddr);
@@ -804,6 +862,11 @@ IOReturn AirportItlwm::setHardwareAddress(const IOEthernetAddress *addrP)
 {
     if (!fNetIf || !addrP)
         return kIOReturnError;
+    if (marvell()) {
+        // A BSD-only change breaks firmware source address and EAPOL identity.
+        return IEEE80211_ADDR_EQ(addrP->bytes, fHalService->get80211Controller()->ic_myaddr)
+            ? kIOReturnSuccess : kIOReturnUnsupported;
+    }
     if_setlladdr(&fHalService->get80211Controller()->ic_ac.ac_if, addrP->bytes);
     if (fHalService->get80211Controller()->ic_state > IEEE80211_S_INIT) {
         fHalService->disable(fNetIf);
@@ -857,25 +920,22 @@ UInt32 AirportItlwm::outputPacket(mbuf_t m, void *param)
             freePacket(m);
         return kIOReturnOutputDropped;
     }
-    if (m == NULL) {
-        XYLog("%s m==NULL!!\n", __FUNCTION__);
-        ifp->netStat->outputErrors++;
-        ret = kIOReturnOutputDropped;
-    }
-    if (!(mbuf_flags(m) & MBUF_PKTHDR) ){
-        XYLog("%s pkthdr is NULL!!\n", __FUNCTION__);
-        ifp->netStat->outputErrors++;
+    if (!m || mbuf_type(m) == MBUF_TYPE_FREE)
+        return kIOReturnOutputDropped;
+    if (!(mbuf_flags(m) & MBUF_PKTHDR)) {
         freePacket(m);
-        ret = kIOReturnOutputDropped;
+        return kIOReturnOutputDropped;
     }
-    if (mbuf_type(m) == MBUF_TYPE_FREE) {
-        XYLog("%s mbuf is FREE!!\n", __FUNCTION__);
-        ifp->netStat->outputErrors++;
-        ret = kIOReturnOutputDropped;
+    if (ItlMw8897 *mw = marvell()) {
+        const int control = mw->mwEnterpriseOutput(m);
+        if (control) {
+            freePacket(m);
+            return control > 0 ? kIOReturnOutputSuccess : kIOReturnOutputDropped;
+        }
     }
     if (!ifp->if_snd.queue->lockEnqueue(m)) {
         freePacket(m);
-        ret = kIOReturnOutputDropped;
+        return kIOReturnOutputDropped;
     }
     (*ifp->if_start)(ifp);
     /* TX-DIAG 2026-10-29 */
@@ -918,15 +978,9 @@ SInt32 AirportItlwm::monitorModeSetEnabled(
 bool AirportItlwm::
 useAppleRSNSupplicant(IO80211Interface *interface)
 {
-    /*
-     * Marvell 88W8897 native route: WPA2-PSK is owned by the HAL
-     * (hal_mw8897/wpa/WpaNative.cpp), so the driver controls msg4/PTK ordering
-     * and installs the keys through HostCmd 0x005E. If Apple's supplicant also
-     * ran, both sides would drive the same EAPOL exchange. Open networks and
-     * the non-8897 Intel cards are unaffected here (this is our overlay).
-     */
     (void)interface;
-    return false;
+    // EAP credentials and the Enterprise 4-way handshake stay in macOS.
+    return marvell() && marvell()->mwEnterpriseRequested();
 }
 
 IOReturn AirportItlwm::getPacketFilters(const OSSymbol *group, UInt32 *filters) const

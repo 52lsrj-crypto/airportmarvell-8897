@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" role="img" aria-label="88W8897 Wi-Fi">
+  <defs><linearGradient id="sky" x2="0.75" y2="1"><stop stop-color="#159cce"/><stop offset="1" stop-color="#153773"/></linearGradient></defs>
+  <rect width="160" height="160" rx="36" fill="url(#sky)"/>
+  <g stroke="white" stroke-width="10" stroke-linecap="round" fill="none">
+    <path d="M26 57Q80 10 134 57M44 76Q80 44 116 76M62 94Q80 78 98 94"/>
+  </g>
+  <circle cx="80" cy="111" r="7" fill="#94f6ea"/>
+  <path d="M48 132h64" stroke="#94f6ea" stroke-linecap="round" stroke-width="4"/>
+</svg>

@@ -1,6 +1,7 @@
-# Preserve byte-for-byte source hashes listed in BUILD_INFO.md.
-*.cpp -text
-*.hpp -text
+*.sh text eol=lf
+*.py text eol=lf
+*.cpp -text whitespace=cr-at-eol
+*.hpp -text whitespace=cr-at-eol
 *.plist -text
 *.pbxproj -text
 *.bin binary

@@ -68,6 +68,7 @@ public:
     virtual void free() override;
     virtual IOService* probe(IOService* provider, SInt32* score) override;
     virtual bool start(IOService *provider) override;
+    bool publishStation();
     virtual void stop(IOService *provider) override;
     virtual IOReturn getHardwareAddress(IOEthernetAddress* addrP) override;
     virtual IOReturn setHardwareAddress(const IOEthernetAddress * addrP) override;
@@ -97,6 +98,7 @@ public:
     
     void releaseAll();
     void associateSSID(uint8_t *ssid, uint32_t ssid_len, const struct ether_addr &bssid, uint32_t authtype_lower, uint32_t authtype_upper, uint8_t *key, uint32_t key_len, int key_index);
+    ItlMw8897 *marvell() const;
     void setPTK(const u_int8_t *key, size_t key_len);
     void setGTK(const u_int8_t *key, size_t key_len, u_int8_t kid, u_int8_t *rsc);
     void watchdogAction(IOTimerEventSource *timer);
@@ -141,6 +143,9 @@ public:
     FUNC_IOCTL(PROTMODE, apple80211_protmode_data)
     FUNC_IOCTL_GET(TXPOWER, apple80211_txpower_data)
     FUNC_IOCTL_GET(RATE, apple80211_rate_data)
+    FUNC_IOCTL_GET(STATS, apple80211_stats_data)
+    FUNC_IOCTL_GET(LAST_RX_PKT_DATA, apple80211_last_rx_pkt_data)
+    FUNC_IOCTL_GET(GUARD_INTERVAL, apple80211_guard_interval_data)
     FUNC_IOCTL(BSSID, apple80211_bssid_data)
     FUNC_IOCTL_SET(SCAN_REQ, apple80211_scan_data)
     FUNC_IOCTL_SET(SCAN_REQ_MULTIPLE, apple80211_scan_multiple_data)
