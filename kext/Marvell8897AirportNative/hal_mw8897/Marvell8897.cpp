@@ -7177,7 +7177,19 @@ Marvell8897::hwAssocTask()
         return;
     }
 
+    const UInt32 request = fSoftc.assocGeneration;
+    if (request != __atomic_load_n(&fSoftc.joinGeneration, __ATOMIC_ACQUIRE)) {
+        fSoftc.assocPending = 0;
+        mwChipPut(&fSoftc, gate);
+        return;
+    }
     const bool ok = mwAssociate();
+    if (request != __atomic_load_n(&fSoftc.joinGeneration, __ATOMIC_ACQUIRE)) {
+        if (ok && fSoftc.assocAid && !mwDeauthCurrent()) fSoftc.linkLostPending = 1;
+        fSoftc.assocPending = 0;
+        mwChipPut(&fSoftc, gate);
+        return;
+    }
     mwChipPut(&fSoftc, gate);
 
     fSoftc.assocResult = ok ? 0 : -1;
@@ -7220,6 +7232,7 @@ Marvell8897::hwAssocTask()
             MWLOG("assoc-thread: backing off %u ms", (unsigned)delayMs);
             IOSleep(delayMs);
         }
+        if (request != __atomic_load_n(&fSoftc.joinGeneration, __ATOMIC_ACQUIRE)) return;
         if (fSoftc.assocFailCount >= 5) {
             MWLOG("assoc-thread: %u failures for \"%.*s\", dropping the target",
                   (unsigned)fSoftc.assocFailCount,
@@ -7624,6 +7637,9 @@ Marvell8897::mwLogJoinCandidates(const UInt8 *wantSsid, UInt32 wantLen)
 bool
 Marvell8897::hwStartJoinThread()
 {
+    const UInt32 expired = __atomic_load_n(&fSoftc.expiredJoin, __ATOMIC_ACQUIRE);
+    if (expired && expired == __atomic_load_n(&fSoftc.joinGeneration, __ATOMIC_ACQUIRE))
+        return false; // only a new profile request may restart a silent supplicant
     /*
      * Hard precondition, added after the boot panic: the boot radio thread owns
      * the chip until it has finished bring-up + first scan and set scanDone. A
@@ -10995,6 +11011,7 @@ Marvell8897::mwNewState(struct ieee80211com *ic, enum ieee80211_state nstate, in
                             ? self->fSoftc.savedNewState(ic, nstate, arg) : 0;
         if (!self->fSoftc.assocPending &&
             self->fSoftc.radioUp && !self->fSoftc.radioDegraded) {
+            self->fSoftc.assocGeneration = __atomic_load_n(&self->fSoftc.joinGeneration, __ATOMIC_ACQUIRE);
             self->fSoftc.assocPending = 1;
             thread_t th = NULL;
             const kern_return_t kr =

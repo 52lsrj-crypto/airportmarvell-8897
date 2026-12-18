@@ -85,7 +85,7 @@ SInt32 AirportMarvell::apple80211Request(unsigned int request_type,
             break;
         case APPLE80211_IOC_DISASSOCIATE: // 22
             if (request_type == SIOCSA80211)
-                setDISASSOCIATE(interface);
+                ret = setDISASSOCIATE(interface);
             break;
         case APPLE80211_IOC_RATE_SET:
             IOCTL_GET(request_type, RATE_SET, apple80211_rate_set_data);
@@ -1154,11 +1154,19 @@ setASSOCIATE(OSObject *object,
             return kIOReturnUnsupported;
     }
 
-    if (ic->ic_state < IEEE80211_S_SCAN)
-        return kIOReturnSuccess;
-
-    if (ic->ic_state == IEEE80211_S_ASSOC || ic->ic_state == IEEE80211_S_AUTH)
-        return kIOReturnSuccess;
+    if (ic->ic_state < IEEE80211_S_SCAN) return kIOReturnNotReady;
+    if (ic->ic_state == IEEE80211_S_ASSOC || ic->ic_state == IEEE80211_S_AUTH ||
+        (marvell() && marvell()->mwAssociationBusy())) {
+        // Never overwrite a worker's selected peer or accept a different
+        // security profile as a successful duplicate.
+        if (ic->ic_des_esslen == ad->ad_ssid_len &&
+            !memcmp(ic->ic_des_essid, ad->ad_ssid, ad->ad_ssid_len) &&
+            !memcmp(ic->ic_des_bssid, ad->ad_bssid.octet, IEEE80211_ADDR_LEN) &&
+            upper == current_authtype_upper && ad->ad_auth_lower == current_authtype_lower &&
+            !ad->ad_key.key_len)
+            return kIOReturnSuccess;
+        return kIOReturnBusy;
+    }
 
     if (ad->ad_mode != APPLE80211_AP_MODE_IBSS) {
         disassocIsVoluntary = false;
@@ -1200,17 +1208,13 @@ IOReturn AirportMarvell::setDISASSOCIATE(OSObject *object)
     XYLog("%s\n", __FUNCTION__);
     struct ieee80211com *ic = fHalService->get80211Controller();
 
-    if (ic->ic_state < IEEE80211_S_SCAN)
-        return kIOReturnSuccess;
-
+    // Invalidate pending worker completions even if the radio is going down.
+    if (marvell()) marvell()->mwRequestEnterprise(false);
+    if (ic->ic_state < IEEE80211_S_SCAN) return kIOReturnSuccess;
     if (ic->ic_state > IEEE80211_S_AUTH && ic->ic_bss != NULL)
         IEEE80211_SEND_MGMT(ic, ic->ic_bss, IEEE80211_FC0_SUBTYPE_DEAUTH, IEEE80211_REASON_AUTH_LEAVE);
 
-    if (ic->ic_state == IEEE80211_S_ASSOC || ic->ic_state == IEEE80211_S_AUTH)
-        return kIOReturnSuccess;
-
     disassocIsVoluntary = true;
-    if (marvell()) marvell()->mwRequestEnterprise(false);
 
     ieee80211_del_ess(ic, nullptr, 0, 1);
     ieee80211_deselect_ess(ic);

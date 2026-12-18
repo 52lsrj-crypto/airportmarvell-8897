@@ -422,6 +422,8 @@ struct mw8897_softc {
      */
     UInt64              assocDoneMs;    /* mwAbsMs() when the assoc succeeded */
     UInt32              enterpriseWanted;
+    UInt32              joinGeneration, assocGeneration, expiredJoin;
+    UInt32              eapTimeouts, eapLastTimeout, eapCancelled, eapQueued;
     UInt32              wpaStall;       /* stalled handshakes acted on */
     UInt32              wpaStallLogs;
     // Outstanding firmware timeouts. Lifetime totals live in commands.
@@ -1971,6 +1973,7 @@ public:
     void     mwStart(struct _ifnet *ifp);
     // Only the service thread posts enterprise DMA and keys.
     void     mwRequestEnterprise(bool enabled);
+    bool     mwAssociationBusy() const { return fSoftc.assocPending != 0; }
     bool     mwEnterpriseRequested() const;
     int      mwEnterpriseOutput(mbuf_t packet);
     IOReturn mwEnterpriseKey(bool clear, bool group, UInt32 index,

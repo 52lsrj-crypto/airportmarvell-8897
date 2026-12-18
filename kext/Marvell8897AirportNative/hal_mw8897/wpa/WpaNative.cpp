@@ -129,6 +129,22 @@ struct MwEnterprise {
     UInt32 head, count, generation;
     MwTrafficKey pending[2], installed[5]; // PTK then GTK slots 0..3
     UInt32 received, sent, m4, errors;
+    UInt64 started, progress;
+    enum Phase { Idle, AwaitIdentity, AwaitSystemTx, Exchanging, AwaitKeys, Open, Failed };
+    Phase phase() const {
+        if (!live) return Idle;
+        if (failed) return Failed;
+        if (authorized) return Open;
+        if (m4) return AwaitKeys;
+        if (sent) return Exchanging;
+        return received ? AwaitSystemTx : AwaitIdentity;
+    }
+    bool expired(UInt64 now) const {
+        if (!live || authorized || failed || now < started || now < progress) return false;
+        // Do not let repeated Identity requests extend a silent client forever.
+        UInt64 limit = m4 ? 10000 : sent ? 60000 : received ? 20000 : 45000;
+        return now - progress >= limit || now - started >= 120000;
+    }
     bool pairwiseReady;
     bool live, clear, failed, authorized;
     bool busy() const { return clear || pending[0].valid || pending[1].valid; }
@@ -137,6 +153,7 @@ struct MwEnterprise {
         bzero(this, sizeof(*this));
         generation = next;
         live = enable;
+        if (enable) started = progress = mwAbsMs();
     }
     bool stage(bool group, UInt32 index, const UInt8 *key, UInt32 len,
                const UInt8 *rsc, UInt32 rscLen) {
@@ -225,6 +242,16 @@ static bool mwIsM4(const UInt8 *p)
 
 void Marvell8897::mwRequestEnterprise(bool enabled)
 {
+    __atomic_add_fetch(&fSoftc.joinGeneration, 1u, __ATOMIC_ACQ_REL);
+    if (fSoftc.chPtrLock) {
+        IOLockLock(fSoftc.chPtrLock);
+        if (gEnt.live) {
+            ++fSoftc.eapCancelled;
+            gEnt.reset(false);
+            mwEapPublishLocked();
+        }
+        IOLockUnlock(fSoftc.chPtrLock);
+    }
     __atomic_store_n(&fSoftc.enterpriseWanted, (UInt32)enabled, __ATOMIC_RELEASE);
 }
 
@@ -260,6 +287,7 @@ bool Marvell8897::mwEnterpriseRx(const UInt8 *frame, UInt32 len)
         IOLockUnlock(fSoftc.chPtrLock);
         return false;
     }
+    if (!gEnt.received || gEnt.sent) gEnt.progress = mwAbsMs();
     ++gEnt.received;
     IOLockUnlock(fSoftc.chPtrLock);
     ++gWpa.eapolSeen;
@@ -287,6 +315,7 @@ int Marvell8897::mwEnterpriseOutput(mbuf_t packet)
             memcpy(p.bytes + 6, fSoftc.mac, 6);
             p.length = (UInt32)n;
             ++gEnt.count;
+            ++fSoftc.eapQueued;
             result = 1;
         } else bzero(&p, sizeof(p));
     }
@@ -332,14 +361,33 @@ void Marvell8897::mwServiceEnterprise()
 {
     if (!fSoftc.chPtrLock || !fSoftc.assocAid || !mwEnterpriseRequested() ||
         fSoftc.ic.ic_state != IEEE80211_S_RUN || fSoftc.sta.closing ||
-        fSoftc.linkLostPending || fSoftc.chipGate || fSoftc.cmdInFlight ||
-        !(mwEapStatus() & MwEapWork)) return;
+        fSoftc.linkLostPending || fSoftc.chipGate || fSoftc.cmdInFlight) return;
+    if (mwEapStatus() == MwEapOpen) return;
     const UInt32 token = mwChipTake(&fSoftc, MW_GATE_KEYS, 0, "enterprise");
     if (!token) return;
     static MwEapFrame frame; // single worker, no MTU-sized kernel stack copy
     MwTrafficKey key = {};
     IOLockLock(fSoftc.chPtrLock);
     const UInt32 epoch = fSoftc.sta.session(), generation = gEnt.generation;
+    if (gEnt.expired(mwAbsMs())) {
+        const UInt32 request = __atomic_load_n(&fSoftc.joinGeneration, __ATOMIC_ACQUIRE);
+        __atomic_store_n(&fSoftc.expiredJoin, request, __ATOMIC_RELEASE);
+        fSoftc.eapLastTimeout = gEnt.phase();
+        ++fSoftc.eapTimeouts;
+        gEnt.reset(false);
+        mwEapPublishLocked();
+        IOLockUnlock(fSoftc.chPtrLock);
+        // Only retire the timed out association. Let the OS choose the next
+        // profile, never run the personal PSK fallback for an enterprise AP.
+        if (fSoftc.sta.active(epoch) &&
+            request == __atomic_load_n(&fSoftc.joinGeneration, __ATOMIC_ACQUIRE)) {
+            mwWpaSetPort(false);
+            (void)mwDeauthCurrent();
+            fSoftc.linkLostPending = 1;
+        }
+        mwChipPut(&fSoftc, token);
+        return;
+    }
     const bool clear = gEnt.clear;
     const bool send = !clear && gEnt.count && fSoftc.eapolBudget && mwTxBdNotFull();
     const int slot = gEnt.nextKey(mwTxBdEmpty(fSoftc.txRd));
@@ -369,6 +417,7 @@ void Marvell8897::mwServiceEnterprise()
             }
         }
         else if (send && ok) {
+            gEnt.progress = mwAbsMs();
             ++gEnt.sent;
             if (mwIsM4(frame.bytes)) {
                 ++gEnt.m4;
@@ -387,6 +436,7 @@ void Marvell8897::mwServiceEnterprise()
                     gWpa.gtkSlots |= 1u << key.index;
                 }
             } else gWpa.keyResultPtk = ok ? 0 : 0xffff;
+            gEnt.progress = mwAbsMs();
             open = gEnt.complete(slot != 0, ok);
             fail = !ok;
         }
@@ -1142,6 +1192,11 @@ Marvell8897::mwWpaPublishStatus()
     fSoftc.dev->setProperty("mw8897.wpa.grouprekeyfail",
                             (unsigned long long)gWpa.groupReKeyFail, 32);
     fSoftc.dev->setProperty("mw8897.wpa.enterprise", (UInt32)gWpa.enterprise, 32);
+    fSoftc.dev->setProperty("mw8897.wpa.eapPhase", (UInt32)gEnt.phase(), 32);
+    fSoftc.dev->setProperty("mw8897.wpa.eapQueued", fSoftc.eapQueued, 32);
+    fSoftc.dev->setProperty("mw8897.wpa.eapCancelled", fSoftc.eapCancelled, 32);
+    fSoftc.dev->setProperty("mw8897.wpa.eapTimeouts", fSoftc.eapTimeouts, 32);
+    fSoftc.dev->setProperty("mw8897.wpa.eapLastTimeout", fSoftc.eapLastTimeout, 32);
     fSoftc.dev->setProperty("mw8897.wpa.eapRx", gEnt.received, 32);
     fSoftc.dev->setProperty("mw8897.wpa.eapTx", gEnt.sent, 32);
     fSoftc.dev->setProperty("mw8897.wpa.eapM4", gEnt.m4, 32);
