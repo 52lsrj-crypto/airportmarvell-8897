@@ -14,11 +14,16 @@ EFI and restore the previous kext and configuration together.
 Protocol and changes
 Native Wi-Fi for Surface Pro 4 with PCIe 11ab:2b38. WPA2-Personal and
 WPA2-Enterprise use CCMP. For enterprise networks, verify the server name
-and trusted CA with your administrator. WPA3, mandatory PMF and AWDL are
-unsupported. Earlier tests on Monterey 12.7.6 covered enterprise login,
-DHCP and HTTPS. This Release build has not been boot-tested.
+and trusted CA with your administrator. WPA3-SAE, mandatory PMF, TKIP
+group keys and AWDL are unsupported.
+
+The V1.0.0 release improves network switching, Block Ack recovery and
+scanning during transfers. On a Surface Pro 4 running Monterey 12.7.6,
+the release driver booted through OpenCore and switched from a personal
+network to a saved enterprise network. DHCP and five HTTPS requests over
+Wi-Fi succeeded. The enterprise gateway did not reply to ping.
 
 Feedback
 Report your model, macOS build, driver version and reproduction steps at
-https://github.com/Xiufeng-dev/AirportMarvell/issues
+https://github.com/Xiufeng-dev/Marvell8897AirportItlwm/issues
 Remove network names, addresses, account details and credentials first.

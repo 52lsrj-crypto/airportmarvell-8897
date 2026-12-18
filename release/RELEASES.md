@@ -2,6 +2,8 @@
 
 [**V1.0.0 · AirportMarvell · Monterey · WPA2-Enterprise**](RELEASE_NOTES.md) · [Changelog](../CHANGELOG.md)
 
+The Monterey build booted on a Surface Pro 4. Switching to a saved WPA2-Enterprise network restored HTTPS connectivity. Gateway ping remained unanswered. Six concurrent downloads ran for 60 seconds without triggering TX BA protection.
+
 ## Experimental packages
 
 | Version | Date | Changes |

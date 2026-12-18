@@ -5,7 +5,10 @@
 - Separate the Marvell driver identity, PCI match, registered classes and exported symbols. Remove the Intel firmware generator and hardware backends.
 - Support WPA2-Enterprise with CCMP through the macOS supplicant.
 - Use the hardware address across the controller and network interface.
-- Report firmware rate samples and support scanning while connected.
+- Report firmware rate samples and serve cached scan results under sustained load. Expire stale requests and resume firmware scans when idle.
+- Cancel superseded joins and retire the original peer before switching networks. Bound enterprise authentication timeouts.
+- Track Block Ack replacement and retries per peer and traffic identifier. Handle DELBA completion and failure in each direction.
+- Separate DMA stalls from receive silence during one-way traffic and count receive drops by processing stage.
 - Install through OpenCore and identify each build by its source revision.
 
 See the [release notes](release/RELEASE_NOTES.md) for hardware evidence and outstanding tests.

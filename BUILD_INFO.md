@@ -1,6 +1,10 @@
 # Building V1.0.0
 
-Use macOS Monterey, Xcode 14.2 and Python 3. Start from a clean checkout of the Marvell source. The [source revision used for the V1.0.0 binary](https://github.com/Xiufeng-dev/AirportMarvell/tree/8b0395aa3104179b988a6db40f85bd8e24ca4856) contains all build inputs. The release tag adds documentation. To reproduce the original build marker, check out that source revision before running the script.
+Use macOS Monterey, Xcode 14.2 and Python 3. Start from a clean checkout of the Marvell source.
+
+The V1.0.0 ZIP contains the driver tested on a Surface Pro 4. Its build marker is `_20261218-7eb795903`. The release tag adds documentation and updates the packaged `README.txt`. The executable and `Info.plist` are unchanged.
+
+To reproduce the driver marker, run `git switch --detach 7eb795903` before building. For the updated package guide, render `scripts/README.in` from the V1.0.0 tag with that marker and version `1.0.0`. Building directly from the tag uses the tag commit’s own marker.
 
 ```sh
 git clone --depth 1 --filter=blob:none --sparse --branch v2.2.0 https://github.com/OpenIntelWireless/itlwm ~/p4-itlwm
