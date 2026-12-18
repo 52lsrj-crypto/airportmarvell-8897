@@ -1070,11 +1070,8 @@ struct mw8897_softc {
      * Without it the firmware cannot aggregate our frames either, which is why
      * the uplink stayed at about 1 frame per ACK.
      */
-    UInt32              txTidSeen;     /* TIDs that have gone out */
-    UInt32              txBaDone;      /* TIDs with an ADDBA request sent */
     UInt32              txBaOk;        /* requests the firmware accepted */
     UInt32              txBaFail;
-    UInt32              txBaTids;      /* TIDs with a live TX BA session */
     UInt32              txBaKills;     /* kill-switch firings */
     UInt32              txBaDialog;    /* dialog token, increments per request */
     UInt64              txBaEstMs;     /* mwAbsMs() when a session came up */
@@ -1097,9 +1094,6 @@ struct mw8897_softc {
     MwWmm               txWmm;
     MwTxBatch           *txWork;
     UInt32              txAggregates, txSubframes;
-    UInt32              txBaRetried;
-    UInt32              txBaRetryPending;
-    volatile UInt32     txBaNeedReply; // no retry until a matching HostCmd completes
     UInt32              txBaNoReply, txBaRejected, txBaRetries, scanDeferrals;
     MwBaDiag            baDiag[MW8897_RX_REOR_TIDS];
     UInt32              baInvalidEvent;
@@ -1107,9 +1101,6 @@ struct mw8897_softc {
     MwRxReor            rxReor[MW8897_RX_REOR_TIDS];
     UInt16              rxLast[MW8897_RX_REOR_TIDS]; // seq + 1, zero is unknown
     bool                rxAmsduOn;
-    UInt8               txBaPeer[6];
-    UInt32              txBaAmsdu;
-    UInt8               txTidCount[8];
     MwBaSync            baSync[8];
     UInt8               baSyncCount;
     UInt32              baFlushMask;

@@ -816,7 +816,6 @@ Marvell8897::mwCommandPassLocked(bool probe)
                 if (elapsed > q.maxLatencyMs) q.maxLatencyMs = elapsed;
                 fSoftc.cmdTimeouts = 0;
                 if (reply.result()) ++q.fwErrors;
-                else fSoftc.txBaNeedReply = 0;
                 mwFinishLocked(true);
             } else {
                 if (match == MwCmdWrongId) ++q.wrongId;
@@ -1770,15 +1769,12 @@ Marvell8897::hwPollEventsOwned(bool notified)
             const UInt8 tid = (UInt8)(param >> 12);
             const bool rx = (param & 0x0800u) != 0;
             const UInt32 bit = 1u << tid;
-            if (rx && !memcmp(fSoftc.rxReor[tid].peer, b + 1, 6)) {
+            if (rx && tid < 8 && !memcmp(fSoftc.rxReor[tid].peer, b + 1, 6)) {
                 fSoftc.baFlushMask |= bit;
                 fSoftc.rxReorDelMask |= bit;
-            } else if (!rx && !memcmp(fSoftc.txBaPeer, b + 1, 6)) {
-                fSoftc.txBaTids &= ~bit;
-                fSoftc.txBaDone &= ~bit;
-                fSoftc.txBaAmsdu &= ~bit;
-                fSoftc.txTidCount[tid] = 0;
-                fSoftc.txTidSeen &= ~bit;
+                fSoftc.sta.ba.release(tid, false);
+            } else if (!rx && tid < 8 && !memcmp(fSoftc.sta.peer, b + 1, 6)) {
+                fSoftc.sta.ba.release(tid, true);
             }
         }
 
@@ -1955,9 +1951,10 @@ Marvell8897::mwHandleAddba()
     if (!table.active || !win || win > MW8897_RX_REOR_WIN) {
         mwRxReorDel(tid);
         ++fSoftc.addbaRspFail;
-        mwSendDelba(tid, 0);
+        fSoftc.sta.ba.request(tid, false);
         return false;
     }
+    fSoftc.sta.ba.release(tid, false);
     memcpy(table.peer, rsp.peer_mac, 6);
     table.nested = (accepted & param & 1u) != 0;
     if (++fSoftc.addbaRspOk <= 8)
@@ -2013,10 +2010,13 @@ Marvell8897::mwSendTxAddba(UInt8 tid)
 
     MwCmdReply resp;
     UInt16 size = 0, result = 0;
-    if (fSoftc.txBaRetryPending & (1u << tid)) {
+    if (fSoftc.sta.ba.retry & (1u << tid)) {
         fSoftc.txBaRetries++;
-        fSoftc.txBaRetryPending &= ~(1u << tid);
+        fSoftc.sta.ba.retry &= ~(1u << tid);
     }
+    const UInt32 bit = 1u << tid;
+    if (memcmp(req.peer_mac, fSoftc.sta.peer, 6)) return false;
+    fSoftc.sta.ba.negotiating |= bit;
     const bool sent = hwSendCommand(HOSTCMD_11N_ADDBA_REQ, 0, sizeof(req), &req,
                                     1000, resp, &size, &result);
 
@@ -2033,13 +2033,13 @@ Marvell8897::mwSendTxAddba(UInt8 tid)
      * counted as a success and stayed in the firmware - chapter and verse for
      * the 2026-11-02 experiment that associated fine and then could not DHCP.
      */
-    if (!fSoftc.sta.active(epoch)) return false;
-    const UInt32 bit = 1u << tid;
+    if (!fSoftc.sta.active(epoch) || !(fSoftc.sta.ba.negotiating & bit)) return false;
+    fSoftc.sta.ba.negotiating &= ~bit;
     const bool valid = sent && !result && resp.data() && size >= sizeof(MwAddbaRsp) &&
         size <= MW8897_UPLD_SIZE - MW8897_INTF_HDR - sizeof(MwHostCmdHdr) &&
         !memcmp(resp.data() + 1, req.peer_mac, 6) && resp.data()[7] == req.dialog_token;
     const UInt16 param = valid ? mwBaLE16(resp.data() + 10) : 0;
-    fSoftc.txBaDone |= bit; // A successful request must not repeat next tick.
+    fSoftc.sta.ba.done |= bit; // A successful request must not repeat next tick.
     if (!valid || resp.data()[0] || mwBaLE16(resp.data() + 8) ||
         (param & 0x3eu) != (req.block_ack_param_set & 0x3eu)) {
         fSoftc.txBaFail++;
@@ -2049,25 +2049,22 @@ Marvell8897::mwSendTxAddba(UInt8 tid)
               (unsigned)tid, sent ? 1u : 0u, valid ? 1u : 0u, (unsigned)result,
               valid ? (unsigned)resp.data()[0] : 255u,
               valid ? (unsigned)mwBaLE16(resp.data() + 8) : 65535u);
-        if (mwBaRetryable(sent, valid, valid ? resp.data()[0] : 255,
-                          (fSoftc.txBaRetried & bit) != 0)) {
+        if (!(fSoftc.sta.ba.retried & bit) && mwBaRetryable(sent, valid, valid ? resp.data()[0] : 255,
+                          (fSoftc.sta.ba.retried & bit) != 0)) {
             // Re-enter via WMM's packet threshold, not a retry timer.
-            fSoftc.txBaRetryPending |= bit;
-            if (!sent) {
-                fSoftc.txBaNeedReply |= bit;
-                fSoftc.txBaRetried |= bit;
-            }
-            fSoftc.txBaDone &= ~bit;
-            fSoftc.txTidSeen &= ~bit;
-            fSoftc.txTidCount[tid] = 0;
+            fSoftc.sta.ba.retry |= bit;
+            fSoftc.sta.ba.retried |= bit;
+            fSoftc.sta.ba.retryAfter[tid] = mwAbsMs() + 1000;
+            fSoftc.sta.ba.done &= ~bit;
+            fSoftc.sta.ba.seen &= ~bit;
+            fSoftc.sta.ba.packets[tid] = 0;
         }
         return false;
     }
-    memcpy(fSoftc.txBaPeer, req.peer_mac, 6);
     fSoftc.txBaOk++;
-    fSoftc.txBaTids |= bit;
-    if (param & req.block_ack_param_set & 1u) fSoftc.txBaAmsdu |= bit;
-    else fSoftc.txBaAmsdu &= ~bit;
+    fSoftc.sta.ba.live |= bit;
+    if (param & req.block_ack_param_set & 1u) fSoftc.sta.ba.nested |= bit;
+    else fSoftc.sta.ba.nested &= ~bit;
     fSoftc.txBaEstMs = mwAbsMs();
     /*
      * A session just changed how the firmware aggregates, so give the RX
@@ -2099,7 +2096,8 @@ Marvell8897::mwSendDelba(UInt8 tid, UInt8 initiator, UInt16 reason)
     const UInt32 epoch = fSoftc.sta.session();
     MwDelbaReq req;
     memset(&req, 0, sizeof(req));
-    memcpy(req.peer_mac, ic->ic_bss->ni_bssid, 6);
+    if (tid >= 8 || !fSoftc.sta.active(epoch)) return false;
+    memcpy(req.peer_mac, fSoftc.sta.peer, 6);
     req.reason_code = reason;
     req.del_ba_param_set = (UInt16)((UInt16)(tid & 0x7u) << 12);   /* DELBA_TID_POS */
     if (initiator)
@@ -2112,14 +2110,7 @@ Marvell8897::mwSendDelba(UInt8 tid, UInt8 initiator, UInt16 reason)
     const bool ok = fSoftc.sta.active(epoch) && sent && !result && resp.data() && size >= sizeof(req) &&
         !resp.data()[0] && !memcmp(resp.data()+1, req.peer_mac, 6) &&
         (mwBaLE16(resp.data()+7) & 0xf800u) == req.del_ba_param_set;
-    if (ok && initiator) {
-        const UInt32 bit = 1u << (tid & 7);
-        fSoftc.txBaTids &= ~bit;
-        fSoftc.txBaDone &= ~bit;
-        fSoftc.txBaAmsdu &= ~bit;
-        fSoftc.txTidSeen &= ~bit;
-        fSoftc.txTidCount[tid & 7] = 0;
-    }
+    if (ok) fSoftc.sta.ba.release(tid, initiator != 0);
     MWLOG("addba: tx delba tid=%u initiator=%u %s (result=0x%04x)",
           (unsigned)tid, (unsigned)initiator, sent ? "sent" : "no response",
           (unsigned)result);
@@ -2179,11 +2170,8 @@ Marvell8897::mwChipBackOnline()
     fSoftc.txPending = 0;
     fSoftc.txStallTicks = 0;
     fSoftc.txStalled = false;
-    fSoftc.txBaTids = 0;
-    fSoftc.txBaDone = fSoftc.txBaRetried = fSoftc.txBaAmsdu = 0;
-    fSoftc.txTidSeen = fSoftc.addbaPending = 0;
-    fSoftc.baSyncCount = fSoftc.baFlushMask = 0;
-    bzero(fSoftc.txTidCount, sizeof(fSoftc.txTidCount));
+    fSoftc.sta.ba.reset();
+    fSoftc.addbaPending = fSoftc.baSyncCount = fSoftc.baFlushMask = 0;
     fSoftc.rxReorDelMask = 0xFFu;   /* free reorder tables on the service thread */
     /* New link: start both stall windows from here. */
     fSoftc.rxProgressMs = fSoftc.msNow;
@@ -2399,11 +2387,8 @@ Marvell8897::mwRecover(UInt32 trigger)
     fSoftc.txPending = 0;
     fSoftc.txStallTicks = 0;
     fSoftc.txStalled = false;
-    fSoftc.txBaTids = 0;
-    fSoftc.txBaDone = fSoftc.txBaRetried = fSoftc.txBaAmsdu = 0;
-    fSoftc.txTidSeen = fSoftc.addbaPending = 0;
-    fSoftc.baSyncCount = fSoftc.baFlushMask = 0;
-    bzero(fSoftc.txTidCount, sizeof(fSoftc.txTidCount));
+    fSoftc.sta.ba.reset();
+    fSoftc.addbaPending = fSoftc.baSyncCount = fSoftc.baFlushMask = 0;
     fSoftc.rxReorDelMask = 0xFFu;   /* free reorder tables on the service thread */
     fSoftc.rxProgressMs = fSoftc.msNow;
     fSoftc.rxProgressAbsMs = mwAbsMs();
@@ -2466,11 +2451,8 @@ Marvell8897::mwHandleLinkLost()
     fSoftc.dataLostProbeMs = 0;     /* the next association starts a fresh window */
     fSoftc.slowSampleMs = 0;
     /* Drop all BA sessions. The boot-wide safety count survives rejoin. */
-    fSoftc.txBaTids = 0;
-    fSoftc.txBaDone = fSoftc.txBaRetried = fSoftc.txBaAmsdu = 0;
-    fSoftc.txTidSeen = fSoftc.addbaPending = 0;
-    fSoftc.baSyncCount = fSoftc.baFlushMask = 0;
-    bzero(fSoftc.txTidCount, sizeof(fSoftc.txTidCount));
+    fSoftc.sta.ba.reset();
+    fSoftc.addbaPending = fSoftc.baSyncCount = fSoftc.baFlushMask = 0;
     mwRxReorReset();
     mwWpaForget();                  /* no HostCmd: the link is already gone */
     mwWpaSetPort(false);
@@ -6483,11 +6465,6 @@ Marvell8897::mwAssociate()
         // One new association may retry. Two safety trips lock out TX BA
         // for the rest of this boot, even across repeated link resets.
         fSoftc.txBaDead = fSoftc.txBaKills >= 2;
-        // Also cover a deliberate switch where no link-loss event was sent.
-        fSoftc.txBaTids = fSoftc.txBaDone = fSoftc.txBaAmsdu = 0;
-        fSoftc.txBaRetried = fSoftc.txTidSeen = 0;
-        bzero(fSoftc.txTidCount, sizeof(fSoftc.txTidCount));
-        fSoftc.txBaRetryPending = fSoftc.txBaNeedReply = 0;
         bzero(&fSoftc.silence, sizeof(fSoftc.silence));
         fSoftc.rxProgressAbsMs = mwAbsMs();
         fSoftc.txAtRxProgress = fSoftc.txSent;
@@ -6887,16 +6864,13 @@ Marvell8897::mwStaSession(const UInt8 *peer)
     IOLockLock(fSoftc.chPtrLock);
     sta.closing = 1;
     sta.paused = sta.pendingCsa = sta.pendingWmm = 0;
-    sta.baTimeout = sta.baInitiator = 0;
+    sta.ba.reset();
     sta.logged = 0;
     fSoftc.txSourceCheck = 0;
     __atomic_store_n(&sta.wakeUs, 0, __ATOMIC_RELEASE);
     if (peer) memcpy(sta.peer, peer, sizeof(sta.peer));
     else bzero(sta.peer, sizeof(sta.peer));
-    fSoftc.addbaPending = fSoftc.txTidSeen = 0;
-    fSoftc.txBaTids = fSoftc.txBaAmsdu = fSoftc.txBaDone = 0;
-    fSoftc.txBaRetried = fSoftc.txBaRetryPending = fSoftc.txBaNeedReply = 0;
-    bzero(fSoftc.txTidCount, sizeof(fSoftc.txTidCount));
+    fSoftc.addbaPending = 0;
     fSoftc.txPending = 0;
     sta.queued = 0;
     ++sta.invalidations;
@@ -6946,10 +6920,7 @@ Marvell8897::mwStaEvent(UInt32 eid, const UInt8 *body, UInt32 n)
         break;
     case 0x037: // BA_STREAM_TIMEOUT, 11n_rxreorder.c:751
         if (n >= 8 && body[0] < 8 && !memcmp(body + 1, sta.peer, 6)) {
-            const UInt32 bit = 1u << body[0];
-            if (body[7]) sta.baInitiator |= bit;
-            else sta.baInitiator &= ~bit;
-            sta.baTimeout |= bit;
+            sta.ba.request(body[0], body[7] != 0);
         }
         break;
     }
@@ -7106,24 +7077,33 @@ Marvell8897::mwStaService()
     if (!fSoftc.assocAid || sta.closing || fSoftc.commands.fenced ||
         fSoftc.commands.stopped || fSoftc.cmdInFlight || fSoftc.resumeReinit ||
         fSoftc.linkLostPending || fSoftc.joinPending || fSoftc.assocPending) return;
-    if (!sta.pendingCsa && !sta.baTimeout && !sta.pendingWmm) return;
+    if (!sta.pendingCsa && !sta.ba.pending && !sta.pendingWmm) return;
     const UInt32 gate = mwChipTake(&fSoftc, MW_GATE_TXBA, 0, "sta-event");
     if (!gate) return;
     const UInt32 epoch = sta.session();
     if (sta.pendingCsa) {
         sta.pendingCsa = 0;
         if (mwDeauthCurrent()) fSoftc.linkLostPending = 1;
-    } else if (sta.baTimeout) {
-        for (UInt8 tid = 0; tid < 8; ++tid) {
+    } else if (sta.ba.ready(mwAbsMs())) {
+        const int slot = sta.ba.take(mwAbsMs());
+        if (slot >= 0) {
+            const UInt8 tid = slot & 7;
             const UInt32 bit = 1u << tid;
-            if (!(sta.baTimeout & bit)) continue;
-            sta.baTimeout &= ~bit;
-            const bool sentByUs = (sta.baInitiator & bit) != 0;
-            if (mwSendDelba(tid, sentByUs, 39) && !sentByUs && sta.active(epoch)) {
-                fSoftc.baFlushMask |= bit;
-                fSoftc.rxReorDelMask |= bit;
-            } // WLAN_REASON_QSTA_TIMEOUT
-            break;
+            const bool tx = slot >= 8;
+            const bool replace = tx && (sta.ba.replacing & bit);
+            const bool ok = mwSendDelba(tid, tx, replace ? 0 : 39);
+            if (sta.active(epoch)) {
+                if (ok) {
+                    ++sta.ba.completed;
+                    if (replace) ++sta.baReplaced;
+                    if (!tx) {
+                        fSoftc.baFlushMask |= bit;
+                        fSoftc.rxReorDelMask |= bit;
+                    }
+                } else if (tx ? (sta.ba.live & bit) != 0 : true) {
+                    sta.ba.rejected(slot, mwAbsMs());
+                }
+            }
         }
     } else if (__atomic_exchange_n(&sta.pendingWmm, 0u, __ATOMIC_ACQ_REL)) {
         MwCmdReply reply;
@@ -8842,24 +8822,28 @@ Marvell8897::mwMainProcess()
     if (fSoftc.addbaPending && fSoftc.assocAid && !fSoftc.cmdInFlight &&
         !fSoftc.resumeReinit && !fSoftc.linkLostPending) mwHandleAddba();
     if (fSoftc.txBaOn && fSoftc.txHt && fSoftc.assocAid && !fSoftc.cmdInFlight &&
-        !fSoftc.txBaDead && !fSoftc.resumeReinit && !fSoftc.linkLostPending &&
+        !fSoftc.sta.ba.pending && !fSoftc.txBaDead && !fSoftc.resumeReinit && !fSoftc.linkLostPending &&
         !fSoftc.chipGate && !fSoftc.bgScanActive && !fSoftc.extScanRunning &&
         !fSoftc.joinPending && !fSoftc.assocPending && !fSoftc.addbaPending) {
-        const UInt32 want = mwTxBaCandidates(fSoftc.txTidSeen, fSoftc.txBaDone,
-                                              fSoftc.txBaNeedReply);
+        const UInt32 want = mwTxBaCandidates(fSoftc.sta.ba.seen, fSoftc.sta.ba.done,
+                                              fSoftc.sta.ba.unavailable(mwAbsMs()));
         UInt8 victim;
-        const UInt8 next = mwBaPlan(fSoftc.txWmm, want, fSoftc.txBaTids,
+        const UInt8 next = mwBaPlan(fSoftc.txWmm, want, fSoftc.sta.ba.live,
                                     fSoftc.sta.streamLimit(), victim);
         if (next < 8) {
             const UInt32 token = mwChipTake(&fSoftc, MW_GATE_TXBA, 0, "txba");
             if (token) {
-                const UInt32 session = fSoftc.sta.session();
+                MwBaSession &ba = fSoftc.sta.ba;
                 if (victim == 8) mwSendTxAddba(next);
-                else if (mwSendDelba(victim, 1) && fSoftc.sta.active(session))
-                    ++fSoftc.sta.baReplaced; // ADDBA next pass, after DELBA
-                else if (fSoftc.sta.active(session))
-                    fSoftc.txBaDone |= 1u << next; // no command storm
-
+                else if (ba.failed & (1u << (victim + 8))) {
+                    // Old stream still owns capacity. Keep the candidate
+                    // eligible when a peer DELBA frees that capacity.
+                    ++ba.conflicts;
+                    ba.retryAfter[next] = mwAbsMs() + 2000;
+                } else {
+                    ba.replacing |= 1u << victim;
+                    ba.request(victim, true);
+                }
                 mwChipPut(&fSoftc, token);
             }
         }
@@ -9065,14 +9049,14 @@ Marvell8897::hwServiceLoop()
             }
             const bool stalled = mwTrafficStalled(fSoftc.silence, mwAbsMs(),
                 fSoftc.rxFrames, fSoftc.txSent, MW8897_TXBA_KILL_MS);
-            if (fSoftc.txBaTids && fSoftc.assocAid && !fSoftc.cmdInFlight &&
+            if (fSoftc.sta.ba.live && fSoftc.assocAid && !fSoftc.cmdInFlight &&
                 !fSoftc.resumeReinit && !fSoftc.linkLostPending) {
                 if (stalled && fSoftc.rxFramesAtProgress == fSoftc.rxFrames) {
-                    UInt32 live = fSoftc.txBaTids;
-                    fSoftc.txBaTids = 0;
+                    UInt32 live = fSoftc.sta.ba.live;
+                    fSoftc.sta.ba.live = 0;
                     fSoftc.txBaDead = true;
                     fSoftc.txBaKills++;
-                    fSoftc.txBaAmsdu = 0;
+                    fSoftc.sta.ba.nested = 0;
                     MWLOG("addba: sustained TX without RX for %u ms, DELBA (trip #%u)",
                           (unsigned)MW8897_TXBA_KILL_MS, (unsigned)fSoftc.txBaKills);
                     mwTrace("txba kill switch");
@@ -9879,7 +9863,7 @@ Marvell8897::mwRefreshBlocked()
     // main.c:331-439. Feedback from both data queues takes precedence
     // over a background refresh. Use one existing idle service interval
     // to avoid treating the gap between TCP bursts as a quiet interface.
-    if (sta.closing || sta.paused || sta.pendingWmm || sta.baTimeout ||
+    if (sta.closing || sta.paused || sta.pendingWmm || sta.ba.pending ||
         sta.pendingCsa || sta.scan || sta.queued || sta.inFlight ||
         fSoftc.commands.fenced || fSoftc.commands.stopped ||
         fSoftc.txPending || fSoftc.irq.pending() ||
@@ -9888,9 +9872,9 @@ Marvell8897::mwRefreshBlocked()
     const bool open = fSoftc.ic.ic_state == IEEE80211_S_RUN &&
                       fSoftc.ic.ic_bss && fSoftc.ic.ic_bss->ni_port_valid;
     UInt8 victim;
-    const UInt32 want = mwTxBaCandidates(fSoftc.txTidSeen, fSoftc.txBaDone, fSoftc.txBaNeedReply);
+    const UInt32 want = mwTxBaCandidates(fSoftc.sta.ba.seen, fSoftc.sta.ba.done, fSoftc.sta.ba.unavailable(mwAbsMs()));
     const bool needTx = fSoftc.txBaOn && fSoftc.txHt && !fSoftc.txBaDead &&
-        mwBaPlan(fSoftc.txWmm, want, fSoftc.txBaTids, sta.streamLimit(), victim) < 8;
+        mwBaPlan(fSoftc.txWmm, want, fSoftc.sta.ba.live, sta.streamLimit(), victim) < 8;
     return mwScanBlocked(true, open, mwWpaScanReady(), fSoftc.cmdInFlight,
                          fSoftc.addbaPending != 0, needTx);
 }
@@ -10849,18 +10833,19 @@ Marvell8897::mwStartTask()
             break;
         }
         // wmm.h:29: the downgraded queue index is not the packet priority.
-        q->push(mwWmmTid(policy, tid), ac);
+        sta.ba.queue[tid] = mwWmmTid(policy, tid);
+        q->push(sta.ba.queue[tid], ac);
         // Count newly queued MSDUs, never DMA attempts or retries.
         if (tid < MW8897_BA_FIRST_VOICE_TID && fSoftc.txHt && !(p.eth[0] & 1)) {
-            UInt8 &n = fSoftc.txTidCount[tid];
+            UInt8 &n = fSoftc.sta.ba.packets[tid];
             if (!n) {
                 uint64_t baUptime, baNanos;
                 clock_get_uptime(&baUptime);
                 absolutetime_to_nanoseconds(baUptime, &baNanos);
-                sta.threshold[tid] = mwBaThreshold(baNanos);
+                sta.ba.threshold[tid] = mwBaThreshold(baNanos);
             }
-            if (n <= sta.threshold[tid]) ++n;
-            if (n > sta.threshold[tid]) fSoftc.txTidSeen |= 1u << tid;
+            if (n <= sta.ba.threshold[tid]) ++n;
+            if (n > sta.ba.threshold[tid]) fSoftc.sta.ba.seen |= 1u << tid;
         }
         if (q->depth > sta.peak) sta.peak = q->depth;
     }
@@ -10887,7 +10872,7 @@ Marvell8897::mwStartTask()
         const UInt16 limit = fSoftc.txAmsduLimit;
         if (next != MwTxNone && tid < MW8897_BA_FIRST_VOICE_TID &&
             fSoftc.txHt && fSoftc.txAmsduOn && limit && !fSoftc.txBaDead &&
-            (!(fSoftc.txBaTids & bit) || (fSoftc.txBaAmsdu & bit))) {
+            (!(fSoftc.sta.ba.live & bit) || (fSoftc.sta.ba.nested & bit))) {
             used = mwTxAppend(q->aggregate, 0, limit, p);
             while (used && next != MwTxNone &&
                    sent + count < MW8897_TX_BURST && count < fSoftc.txBudget) {
@@ -11455,9 +11440,14 @@ Marvell8897::mwPublishStatus()
     fSoftc.dev->setProperty("mw8897.wmm.limit", (UInt32)fSoftc.txAmsduLimit, 32);
     fSoftc.dev->setProperty("mw8897.wmm.txAgg", fSoftc.txAggregates, 32);
     fSoftc.dev->setProperty("mw8897.wmm.txSub", fSoftc.txSubframes, 32);
-    fSoftc.dev->setProperty("mw8897.wmm.txNested", fSoftc.txBaAmsdu, 32);
+    fSoftc.dev->setProperty("mw8897.wmm.txNested", fSoftc.sta.ba.nested, 32);
+    fSoftc.dev->setProperty("mw8897.ba.delPending", sta.ba.pending, 32);
+    fSoftc.dev->setProperty("mw8897.ba.delFailed", sta.ba.failed, 32);
+    fSoftc.dev->setProperty("mw8897.ba.delErrors", sta.ba.failures, 32);
+    fSoftc.dev->setProperty("mw8897.ba.delCompleted", sta.ba.completed, 32);
+    fSoftc.dev->setProperty("mw8897.ba.delExhausted", sta.ba.exhausted, 32);
     fSoftc.dev->setProperty("mw8897.addba.tx_tids",
-                            (unsigned long long)fSoftc.txBaTids, 32);
+                            (unsigned long long)fSoftc.sta.ba.live, 32);
     fSoftc.dev->setProperty("mw8897.addba.tx_dead",
                             (unsigned long long)(fSoftc.txBaDead ? 1 : 0), 32);
     fSoftc.dev->setProperty("mw8897.addba.tx_kills",

@@ -110,13 +110,92 @@ struct MwTxBatch {
     }
 };
 
+// One infrastructure peer per STA epoch. Direction slots 0..7 are RX,
+// 8..15 TX. Only the service thread issues commands. Event callbacks may
+// run inside the command pump, so retire an intent before sending it.
+struct MwBaSession {
+    UInt32 live, nested, seen, done, retried, retry, blocked, negotiating;
+    UInt32 pending, failed, replacing, guarded;
+    UInt8 packets[8], threshold[8], queue[8], attempts[16];
+    UInt64 retryAfter[8], due[16];
+    UInt32 failures, exhausted, completed, conflicts;
+    void reset() {
+        live = nested = seen = done = retried = retry = blocked = negotiating = 0;
+        pending = failed = replacing = guarded = 0;
+        for (unsigned i=0; i<16; ++i) {
+            attempts[i] = 0;
+            due[i] = 0;
+            if (i<8) {
+                packets[i] = threshold[i] = queue[i] = 0;
+                retryAfter[i] = 0;
+            }
+        }
+    }
+    void release(UInt8 tid, bool tx) {
+        const unsigned slot = tid + (tx ? 8 : 0);
+        const UInt32 bit = 1u << tid;
+        pending &= ~(1u << slot);
+        failed &= ~(1u << slot);
+        attempts[slot] = 0;
+        due[slot] = 0;
+        if (!tx) return;
+        live &= ~bit;
+        nested &= ~bit;
+        done &= ~bit;
+        seen &= ~bit;
+        negotiating &= ~bit;
+        retried &= ~bit;
+        retry &= ~bit;
+        packets[tid] = 0;
+        retryAfter[tid] = 0;
+        replacing &= ~bit;
+    }
+    void request(UInt8 tid, bool tx) {
+        const UInt32 mask = 1u << (tid + (tx ? 8 : 0));
+        if (!(failed & mask)) pending |= mask;
+    }
+    bool ready(UInt64 now) const {
+        for (int i=0; i<16; ++i)
+            if ((pending & (1u << i)) && now >= due[i]) return true;
+        return false;
+    }
+    int take(UInt64 now) {
+        for (int i=0; i<16; ++i) {
+            if ((pending & (1u << i)) && now >= due[i]) {
+                pending &= ~(1u << i);
+                return i;
+            }
+        }
+        return -1;
+    }
+    void rejected(unsigned slot, UInt64 now) {
+        ++failures;
+        const UInt32 mask = 1u << slot;
+        if (++attempts[slot] >= 3) {
+            ++exhausted;
+            failed |= mask;
+            pending &= ~mask;
+            replacing &= ~(1u << (slot & 7));
+            return;
+        }
+        pending |= mask;
+        due[slot] = now + 250u * attempts[slot];
+    }
+    UInt32 unavailable(UInt64 now) const {
+        UInt32 mask = blocked | negotiating | ((failed | pending) >> 8);
+        for (unsigned i=0; i<8; ++i)
+            if (now < retryAfter[i]) mask |= 1u << i;
+        return mask;
+    }
+};
+
 struct MwSta {
-    UInt32 logged, baTimeout, baInitiator, invalidations;
+    UInt32 logged, invalidations;
+    MwBaSession ba;
     UInt32 rxTag[51]; // MwRxSlots, checked by the HAL
     UInt32 epoch, queued, inFlight, peak, requeues, discarded, done;
     UInt32 acFlight[4], acDone[4];
     UInt32 hwHtCap, acStops[4], gateBusy, reschedules, baReplaced, maxAggregate;
-    UInt8 threshold[8];
     UInt8 streamLimit() const {
         const UInt8 count = fwApi == 15 ? (hwHtCap >> 18) & 15 : 0;
         return count ? count : (UInt8)MwDefaultStreams;
@@ -170,7 +249,7 @@ struct MwSta {
         return !closing && !paused && !pendingCsa &&
             (!scan || scan == MwStaScanBg || (scan == MwStaScanExt && fwApi == 15));
     }
-    bool controlPending() const { return pendingCsa || baTimeout || pendingWmm; }
+    bool controlPending() const { return pendingCsa || ba.pending || pendingWmm; }
     bool sleepAllowed(bool commands, bool rx, bool tx, bool scanWanted) const {
         return !commands && !rx && !tx && !scanWanted && !closing && !controlPending() &&
                !queued && !inFlight && !scan && !bgArmed;
