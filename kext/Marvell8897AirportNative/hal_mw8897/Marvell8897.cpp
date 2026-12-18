@@ -1454,30 +1454,6 @@ mwBaLE16(const UInt8 *p)
     return (UInt16)(p[0] | ((UInt16)p[1] << 8));
 }
 
-// Count silence only from the first TX after RX progress. A stray ARP,
-// a sleeping peer or reusing a stale pointer after ring wrap is not a stall.
-static bool
-mwTrafficStalled(MwRxSilence &w, UInt64 now, UInt32 rx, UInt32 tx, UInt32 limit)
-{
-    if (rx != w.lastRx || now < w.lastTxMs || now - w.lastTxMs > 3000) {
-        w.firstTxMs = 0;
-        w.firstTx = w.lastTx = tx;
-        w.lastRx = rx;
-        w.lastTxMs = now;
-        return false;
-    }
-    if (tx != w.lastTx) {
-        if (!w.firstTxMs) {
-            w.firstTxMs = now;
-            w.firstTx = w.lastTx;
-        }
-        w.lastTx = tx;
-        w.lastTxMs = now;
-    }
-    return w.firstTxMs && now >= w.firstTxMs && now - w.firstTxMs >= limit &&
-           (UInt32)(tx - w.firstTx) >= 8 && now - w.lastTxMs <= 2000;
-}
-
 static inline void
 mwCopyEthernet(UInt8 *dst, const UInt8 *frame, UInt32 len, bool snap)
 {
@@ -1775,6 +1751,7 @@ Marvell8897::hwPollEventsOwned(bool notified)
                 fSoftc.sta.ba.release(tid, false);
             } else if (!rx && tid < 8 && !memcmp(fSoftc.sta.peer, b + 1, 6)) {
                 fSoftc.sta.ba.release(tid, true);
+                fSoftc.sta.baWatch.reset();
             }
         }
 
@@ -2065,15 +2042,7 @@ Marvell8897::mwSendTxAddba(UInt8 tid)
     fSoftc.sta.ba.live |= bit;
     if (param & req.block_ack_param_set & 1u) fSoftc.sta.ba.nested |= bit;
     else fSoftc.sta.ba.nested &= ~bit;
-    fSoftc.txBaEstMs = mwAbsMs();
-    /*
-     * A session just changed how the firmware aggregates, so give the RX
-     * watchdog a fresh window: the kill switch below must measure a freeze
-     * that started *after* this point, not one that was already running.
-     */
-    fSoftc.rxProgressAbsMs = mwAbsMs();
-    fSoftc.txAtRxProgress = fSoftc.txSent;
-    fSoftc.rxFramesAtProgress = fSoftc.rxFrames;
+    fSoftc.sta.baWatch.reset();
     MWLOG("addba: tx tid=%u negotiated=0x%04x", (unsigned)tid, (unsigned)param);
     return true;
 }
@@ -2110,7 +2079,10 @@ Marvell8897::mwSendDelba(UInt8 tid, UInt8 initiator, UInt16 reason)
     const bool ok = fSoftc.sta.active(epoch) && sent && !result && resp.data() && size >= sizeof(req) &&
         !resp.data()[0] && !memcmp(resp.data()+1, req.peer_mac, 6) &&
         (mwBaLE16(resp.data()+7) & 0xf800u) == req.del_ba_param_set;
-    if (ok) fSoftc.sta.ba.release(tid, initiator != 0);
+    if (ok) {
+        fSoftc.sta.ba.release(tid, initiator != 0);
+        if (initiator) fSoftc.sta.baWatch.reset();
+    }
     MWLOG("addba: tx delba tid=%u initiator=%u %s (result=0x%04x)",
           (unsigned)tid, (unsigned)initiator, sent ? "sent" : "no response",
           (unsigned)result);
@@ -6465,7 +6437,6 @@ Marvell8897::mwAssociate()
         // One new association may retry. Two safety trips lock out TX BA
         // for the rest of this boot, even across repeated link resets.
         fSoftc.txBaDead = fSoftc.txBaKills >= 2;
-        bzero(&fSoftc.silence, sizeof(fSoftc.silence));
         fSoftc.rxProgressAbsMs = mwAbsMs();
         fSoftc.txAtRxProgress = fSoftc.txSent;
         fSoftc.rxFramesAtProgress = fSoftc.rxFrames;
@@ -6865,6 +6836,9 @@ Marvell8897::mwStaSession(const UInt8 *peer)
     sta.closing = 1;
     sta.paused = sta.pendingCsa = sta.pendingWmm = 0;
     sta.ba.reset();
+    sta.baWatch.reset();
+    sta.linkWatch.reset();
+    sta.progressFault = 0;
     sta.logged = 0;
     fSoftc.txSourceCheck = 0;
     __atomic_store_n(&sta.wakeUs, 0, __ATOMIC_RELEASE);
@@ -9047,24 +9021,35 @@ Marvell8897::hwServiceLoop()
                     mwChipPut(&fSoftc, rgate);
                 }
             }
-            const bool stalled = mwTrafficStalled(fSoftc.silence, mwAbsMs(),
-                fSoftc.rxFrames, fSoftc.txSent, MW8897_TXBA_KILL_MS);
-            if (fSoftc.sta.ba.live && fSoftc.assocAid && !fSoftc.cmdInFlight &&
-                !fSoftc.resumeReinit && !fSoftc.linkLostPending) {
-                if (stalled && fSoftc.rxFramesAtProgress == fSoftc.rxFrames) {
-                    UInt32 live = fSoftc.sta.ba.live;
-                    fSoftc.sta.ba.live = 0;
-                    fSoftc.txBaDead = true;
-                    fSoftc.txBaKills++;
-                    fSoftc.sta.ba.nested = 0;
-                    MWLOG("addba: sustained TX without RX for %u ms, DELBA (trip #%u)",
-                          (unsigned)MW8897_TXBA_KILL_MS, (unsigned)fSoftc.txBaKills);
-                    mwTrace("txba kill switch");
-                    mwFreezeCapture("TX BA kill switch");
-                    for (UInt32 t = 0; t < 8; t++) {
-                        if (live & (1u << t))
-                            (void)mwSendDelba((UInt8)t, 1);
-                    }
+            MwSta &sta = fSoftc.sta;
+            if (!fSoftc.assocAid || !fSoftc.enabled || fSoftc.resumeReinit ||
+                fSoftc.linkLostPending || sta.closing || sta.paused || sta.scan ||
+                fSoftc.joinPending || fSoftc.assocPending || mwEnterpriseBlocked()) {
+                sta.baWatch.reset();
+                sta.linkWatch.reset();
+                sta.progressFault = 0;
+            } else {
+                const UInt64 now = mwAbsMs();
+                const bool tx = fSoftc.txWr != fSoftc.txRd;
+                const bool rx = (fSoftc.rxWr ^ fSoftc.rxRd) != MW8897_RX_WRAP_BIT;
+                sta.progressFault = sta.linkWatch.observe(now, fSoftc.txRd, fSoftc.txReclaims,
+                    tx, fSoftc.rxRd, fSoftc.rxFrames, rx, MW8897_TXBA_KILL_MS);
+                const UInt32 fault = sta.baWatch.observe(now, fSoftc.txRd, fSoftc.txReclaims,
+                    tx, fSoftc.rxRd, fSoftc.rxFrames, rx, MW8897_TXBA_KILL_MS);
+                // A stuck RX consumer belongs to PCIe recovery, not TX BA.
+                const UInt32 affected = sta.ba.live & ~sta.ba.guarded &
+                    (fault == 1 ? 0xffu : fault == 3 ? sta.baWatch.tids : 0u);
+                if (affected && !fSoftc.cmdInFlight && !fSoftc.chipGate) {
+                    sta.baFault = fault;
+                    sta.baAffected = affected;
+                    sta.ba.guarded |= affected;
+                    sta.ba.blocked |= affected;
+                    ++fSoftc.txBaKills;
+                    for (UInt8 t = 0; t < 8; ++t)
+                        if (affected & (1u << t)) sta.ba.request(t, true);
+                    sta.baWatch.reset();
+                    mwTrace("txba recovery queued");
+                    mwFreezeCapture("TX BA progress timeout");
                 }
             }
         }
@@ -9337,7 +9322,7 @@ Marvell8897::hwServiceLoop()
                  * be mid-write. A real stall has a burst behind it, so require
                  * one.
                  */
-                if (fSoftc.txSent > fSoftc.rxTxAtStall + 8 &&
+                if (fSoftc.sta.progressFault && fSoftc.txSent > fSoftc.rxTxAtStall + 8 &&
                     fSoftc.rxResyncs < 600) {
                     /*
                      * Two levels. The cheap one only republishes the read
@@ -9550,7 +9535,7 @@ Marvell8897::hwServiceLoop()
                 fSoftc.dataLostIdleDone = 1;
             }
 
-            if (reason != NULL && quiet) {
+            if (reason != NULL && quiet && fSoftc.sta.progressFault) {
                 fSoftc.dataLostCount++;
                 fSoftc.dataLostAtMs = nowd;
                 fSoftc.dataLostProbeMs = 0;
@@ -9669,9 +9654,10 @@ Marvell8897::hwServiceLoop()
         if (fSoftc.assocAid != 0 && fSoftc.enabled && !fSoftc.restartPending &&
             fSoftc.restarts < MW8897_MAX_RESTARTS &&
             (fSoftc.msNow - fSoftc.rxProgressMs) > 30000 &&
-            fSoftc.txSent != fSoftc.txAtStallStart &&
-            mwTrafficStalled(fSoftc.silence, serviceNow, fSoftc.rxFrames,
-                             fSoftc.txSent, 30000)) {
+            fSoftc.sta.progressFault &&
+            fSoftc.sta.linkWatch.observe(mwAbsMs(), fSoftc.txRd, fSoftc.txReclaims,
+                fSoftc.txWr != fSoftc.txRd, fSoftc.rxRd, fSoftc.rxFrames,
+                (fSoftc.rxWr ^ fSoftc.rxRd) != MW8897_RX_WRAP_BIT, 30000)) {
             /*
              * Detection is always on, recovery is opt-in.
              *
@@ -10871,7 +10857,7 @@ Marvell8897::mwStartTask()
         UInt64 ackSum = acks ? p.enqueuedUs : 0;
         const UInt16 limit = fSoftc.txAmsduLimit;
         if (next != MwTxNone && tid < MW8897_BA_FIRST_VOICE_TID &&
-            fSoftc.txHt && fSoftc.txAmsduOn && limit && !fSoftc.txBaDead &&
+            fSoftc.txHt && fSoftc.txAmsduOn && limit && !(sta.ba.guarded & sta.ba.live & bit) &&
             (!(fSoftc.sta.ba.live & bit) || (fSoftc.sta.ba.nested & bit))) {
             used = mwTxAppend(q->aggregate, 0, limit, p);
             while (used && next != MwTxNone &&
@@ -10898,6 +10884,11 @@ Marvell8897::mwStartTask()
                       tid, count, epoch, delay, acks, ackSum, msduBytes)) {
             ++sta.requeues; // original MSDUs remain at the head, no double encap
             break;
+        }
+        if (p.expectsAck()) {
+            const UInt64 now = mwAbsMs();
+            sta.linkWatch.submitted(now, tid);
+            if (sta.ba.live & bit) sta.baWatch.submitted(now, tid);
         }
         if (!sta.logged) {
             sta.logged = 1;
@@ -11441,6 +11432,10 @@ Marvell8897::mwPublishStatus()
     fSoftc.dev->setProperty("mw8897.wmm.txAgg", fSoftc.txAggregates, 32);
     fSoftc.dev->setProperty("mw8897.wmm.txSub", fSoftc.txSubframes, 32);
     fSoftc.dev->setProperty("mw8897.wmm.txNested", fSoftc.sta.ba.nested, 32);
+    fSoftc.dev->setProperty("mw8897.ba.guardMask", sta.ba.guarded, 32);
+    fSoftc.dev->setProperty("mw8897.ba.lastFault", sta.baFault, 32);
+    fSoftc.dev->setProperty("mw8897.ba.lastAffected", sta.baAffected, 32);
+    fSoftc.dev->setProperty("mw8897.link.progressFault", sta.progressFault, 32);
     fSoftc.dev->setProperty("mw8897.ba.delPending", sta.ba.pending, 32);
     fSoftc.dev->setProperty("mw8897.ba.delFailed", sta.ba.failed, 32);
     fSoftc.dev->setProperty("mw8897.ba.delErrors", sta.ba.failures, 32);

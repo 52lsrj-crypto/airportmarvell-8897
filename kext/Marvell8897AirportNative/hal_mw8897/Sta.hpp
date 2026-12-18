@@ -37,6 +37,24 @@ struct MwTxPacket {
     UInt64 enqueuedUs;
     // Passively recognize empty TCP ACKs, including timestamp options.
     // Never inspect payload, retain addresses or change queue priority.
+    // Data on a unicast TCP connection should elicit an ACK. ARP, UDP,
+    // multicast, pure ACKs and fragmented or unparsed frames prove nothing.
+    bool expectsAck() const {
+        if (len < 54 || (eth[0] & 1)) return false;
+        const UInt8 *ip = eth + 14;
+        unsigned off, size;
+        if (eth[12] == 8 && !eth[13] && ip[0] >> 4 == 4 && ip[9] == 6 &&
+            !(ip[6] & 0x3f) && !ip[7]) {
+            off = (ip[0] & 15u) * 4;
+            size = ip[2] * 256u + ip[3];
+        } else if (eth[12] == 0x86 && eth[13] == 0xdd && ip[0] >> 4 == 6 && ip[6] == 6) {
+            off = 40;
+            size = 40 + ip[4] * 256u + ip[5];
+        } else return false;
+        if (off < 20 || size > len - 14u || size < off + 20) return false;
+        const unsigned hdr = (ip[off+12] >> 4) * 4u;
+        return hdr >= 20 && size > off + hdr && !(ip[off+13] & 0x07);
+    }
     bool pureAck() const {
         if (len < 14 + 20 + 20 || eth[12] != 8 || eth[13]) return false;
         const UInt8 *ip = eth + 14;
@@ -113,6 +131,37 @@ struct MwTxBatch {
 // One infrastructure peer per STA epoch. Direction slots 0..7 are RX,
 // 8..15 TX. Only the service thread issues commands. Event callbacks may
 // run inside the command pump, so retire an intent before sending it.
+struct MwDataProgress {
+    UInt64 txSince, rxSince, first, last;
+    UInt32 txRead, reclaimed, rxRead, frames, count, tids;
+    void reset() { txSince = rxSince = first = last = 0; count = tids = 0; }
+    void submitted(UInt64 now, UInt8 tid) {
+        if (!first || now < last || now-last > 3000) {
+            first = now; count = tids = 0;
+        }
+        ++count;
+        tids |= 1u << tid;
+        last = now;
+    }
+    // Independent evidence: a stuck producer/consumer pair, or sustained
+    // reply-bearing unicast with no intervening RX. A drained ring alone
+    // never constitutes a timeout. Compare completions across pointer wrap.
+    UInt32 observe(UInt64 now, UInt32 rd, UInt32 done, bool txPending,
+                   UInt32 rx, UInt32 packets, bool rxPending, UInt32 limit) {
+        if (!txPending || rd != txRead || done != reclaimed || now < txSince) txSince = 0;
+        if (!rxPending || rx != rxRead || packets != frames || now < rxSince) rxSince = 0;
+        if (packets != frames || rx != rxRead || now < last || now-last > 3000) {
+            first = last = 0; count = tids = 0;
+        }
+        txRead = rd; reclaimed = done; rxRead = rx; frames = packets;
+        if (txPending && !txSince) txSince = now;
+        if (rxPending && !rxSince) rxSince = now;
+        if (txSince && now-txSince >= limit) return 1;
+        if (rxSince && now-rxSince >= limit) return 2;
+        return first && now-first >= limit && count >= 8 && now-last <= 2000 ? 3 : 0;
+    }
+};
+
 struct MwBaSession {
     UInt32 live, nested, seen, done, retried, retry, blocked, negotiating;
     UInt32 pending, failed, replacing, guarded;
@@ -192,6 +241,8 @@ struct MwBaSession {
 struct MwSta {
     UInt32 logged, invalidations;
     MwBaSession ba;
+    MwDataProgress baWatch, linkWatch;
+    UInt32 progressFault, baFault, baAffected;
     UInt32 rxTag[51]; // MwRxSlots, checked by the HAL
     UInt32 epoch, queued, inFlight, peak, requeues, discarded, done;
     UInt32 acFlight[4], acDone[4];

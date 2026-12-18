@@ -252,10 +252,6 @@ static_assert(sizeof(MwBaDiag) == 34 * sizeof(UInt32), "ba.v1 layout");
 #include "Sta.hpp"
 #include "Link.hpp"
 static_assert(MwRingDepth == 32 && MwRxSlots == 51, "STA ring accounting");
-struct MwRxSilence {
-    UInt64 firstTxMs, lastTxMs;
-    UInt32 firstTx, lastTx, lastRx;
-};
 struct MwBaSync {
     UInt16 start;
     UInt8 tid, bytes;
@@ -1074,7 +1070,6 @@ struct mw8897_softc {
     UInt32              txBaFail;
     UInt32              txBaKills;     /* kill-switch firings */
     UInt32              txBaDialog;    /* dialog token, increments per request */
-    UInt64              txBaEstMs;     /* mwAbsMs() when a session came up */
     bool                txBaDead;      /* TX safety trip for this association */
     /*
      * mw8897.tx_ba gates originating our own TX Block Ack, DEFAULT OFF.
@@ -1109,7 +1104,6 @@ struct mw8897_softc {
     UInt32              rxPulseUs;
     UInt32              rxDirect, rxPasses, rxFull, rxPeak;
     UInt32              rxCopySaved, rxEarly, rxWorkUs;
-    MwRxSilence         silence;
     UInt64              statusNextMs, creditNextMs;
     volatile UInt32     rxReorDelMask; /* TIDs to free on the service thread */
     UInt32              rxReorIn;
