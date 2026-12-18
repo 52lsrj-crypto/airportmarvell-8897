@@ -35,6 +35,8 @@ done
 test "$(/usr/libexec/PlistBuddy -c 'Print :AirportMarvellBuild' "$info")" = "$marker"
 grep -aqF "$marker" "$bin"
 dwarfdump --uuid "$bin"
+nm -gU "$bin" | awk '{print $NF}' | LC_ALL=C sort > exported.txt
+LC_ALL=C sort AirportMarvell/Kext.exports | diff -u - exported.txt
 shasum -a 256 "$bin" "$info"
 archive="AirportMarvell-88W8897-macOS12-Monterey-$day-V$version-Release.zip"
 cp "$root/LICENSE" "$root/THIRD_PARTY_NOTICES.md" build/Release/Monterey/

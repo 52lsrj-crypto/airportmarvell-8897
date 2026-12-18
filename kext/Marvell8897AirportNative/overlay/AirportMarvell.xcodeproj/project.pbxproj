@@ -296,6 +296,7 @@ CC6AEE2B1D4F3535A02B2B6F = {isa = PBXBuildFile; fileRef = 22B74196BF1EF3974398C8
 				);
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				MODULE_NAME = com.xiufeng-dev.AirportMarvell;
+                EXPORTED_SYMBOLS_FILE = AirportMarvell/Kext.exports;
 				PRODUCT_BUNDLE_IDENTIFIER = com.xiufeng-dev.AirportMarvell;
 				PRODUCT_NAME = AirportMarvell;
 				USER_HEADER_SEARCH_PATHS = "include/Airport include/HAL itl80211/linux itl80211/openbsd/sys itl80211/openbsd/crypto itl80211/openbsd/net80211 AirportMarvell";
@@ -328,6 +329,7 @@ CC6AEE2B1D4F3535A02B2B6F = {isa = PBXBuildFile; fileRef = 22B74196BF1EF3974398C8
 				);
 				MACOSX_DEPLOYMENT_TARGET = 12.0;
 				MODULE_NAME = com.xiufeng-dev.AirportMarvell;
+                EXPORTED_SYMBOLS_FILE = AirportMarvell/Kext.exports;
 				PRODUCT_BUNDLE_IDENTIFIER = com.xiufeng-dev.AirportMarvell;
 				PRODUCT_NAME = AirportMarvell;
 				USER_HEADER_SEARCH_PATHS = "include/Airport include/HAL itl80211/linux itl80211/openbsd/sys itl80211/openbsd/crypto itl80211/openbsd/net80211 AirportMarvell";
