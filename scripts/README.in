@@ -2,6 +2,8 @@ Marvell 88W8897 AirportMarvell V@VERSION@ · macOS Monterey 12 · x86_64
 Build marker: @BUILD@
 
 Install
+Bundle ID com.xiufeng-dev.AirportMarvell. If upgrading the former Marvell
+port, replace its AirportItlwm.kext entry. Leave genuine Intel entries alone.
 Back up a bootable EFI and keep a recovery connection. Remove earlier copies
 through their original uninstall procedure. Copy AirportMarvell.kext into
 EFI/OC/Kexts. Enable one Kernel > Add entry for the bundle, using

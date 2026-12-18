@@ -39,7 +39,7 @@ MARVELL, ITS AFFILIATES AND THEIR SUPPLIERS DISCLAIM ANY WARRANTY THAT THE
 DELIVERABLES WILL OPERATE WITHOUT INTERRUPTION OR BE ERROR-FREE.
 ```
 
-AirportItlwm.kext embeds this firmware. The release includes this notice.
+AirportMarvell.kext embeds this firmware. The release includes this notice.
 
 ## Source correspondence
 
