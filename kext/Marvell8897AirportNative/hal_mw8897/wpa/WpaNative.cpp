@@ -1267,7 +1267,10 @@ Marvell8897::mwWpaPublishStatus()
     fSoftc.dev->setProperty("mw8897.scan.extchunks",
                             (unsigned long long)fSoftc.extScanChunks, 32);
     fSoftc.dev->setProperty("mw8897.scan.ui",
-                            (unsigned long long)fSoftc.uiScanActive, 32);
+                            (unsigned long long)fSoftc.uiScan.current(), 32);
+    fSoftc.dev->setProperty("mw8897.scan.uiCached", fSoftc.uiScan.cached, 32);
+    fSoftc.dev->setProperty("mw8897.scan.uiDone", fSoftc.uiScan.completed, 32);
+    fSoftc.dev->setProperty("mw8897.scan.uiCancelled", fSoftc.uiScan.cancelled, 32);
     fSoftc.dev->setProperty("mw8897.ic.mgttimer",
                             (unsigned long long)fSoftc.ic.ic_mgt_timer, 32);
     fSoftc.dev->setProperty("mw8897.ic.flags",

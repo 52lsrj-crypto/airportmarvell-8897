@@ -1169,6 +1169,7 @@ setASSOCIATE(OSObject *object,
     }
 
     if (ad->ad_mode != APPLE80211_AP_MODE_IBSS) {
+        finishScanRequest(true, true);
         disassocIsVoluntary = false;
         auth_type_data.version = APPLE80211_VERSION;
         auth_type_data.authtype_upper = ad->ad_auth_upper;
@@ -1208,6 +1209,7 @@ IOReturn AirportMarvell::setDISASSOCIATE(OSObject *object)
     XYLog("%s\n", __FUNCTION__);
     struct ieee80211com *ic = fHalService->get80211Controller();
 
+    finishScanRequest(true, true);
     // Invalidate pending worker completions even if the radio is going down.
     if (marvell()) marvell()->mwRequestEnterprise(false);
     if (ic->ic_state < IEEE80211_S_SCAN) return kIOReturnSuccess;
@@ -1475,23 +1477,8 @@ setSCAN_REQ(OSObject *object,
           sd->ssid,
           ether_sprintf(sd->bssid.octet));
 #endif
-    if (fScanResultWrapping)
-        return 22;
-    if (ic->ic_state <= IEEE80211_S_INIT)
-        return 22;
-    if (sd->scan_type == APPLE80211_SCAN_TYPE_FAST || sd->scan_type == APPLE80211_SCAN_TYPE_PASSIVE) {
-        if (scanSource) {
-            scanSource->setTimeoutMS(100);
-            scanSource->enable();
-        }
-        return kIOReturnSuccess;
-    }
-    ieee80211_begin_cache_bgscan(&ic->ic_ac.ac_if);
-    if (scanSource) {
-        scanSource->setTimeoutMS(100);
-        scanSource->enable();
-    }
-    return kIOReturnSuccess;
+    if (!sd || ic->ic_state <= IEEE80211_S_INIT) return kIOReturnNotReady;
+    return beginScanRequest(sd->scan_type != APPLE80211_SCAN_TYPE_FAST && sd->scan_type != APPLE80211_SCAN_TYPE_PASSIVE);
 }
 
 IOReturn AirportMarvell::
@@ -1513,16 +1500,8 @@ setSCAN_REQ_MULTIPLE(OSObject *object, struct apple80211_scan_multiple_data *sd)
     for (i = 0; i < sd->ssid_count; i++)
         XYLog("%s index=%d ssid=%s ssid_len=%d\n", __FUNCTION__, i, sd->ssids[i].ssid_bytes, sd->ssids[i].ssid_len);
 #endif
-    if (fScanResultWrapping)
-        return 22;
-    if (ic->ic_state <= IEEE80211_S_INIT)
-        return 22;
-    ieee80211_begin_cache_bgscan(&ic->ic_ac.ac_if);
-    if (scanSource) {
-        scanSource->setTimeoutMS(100);
-        scanSource->enable();
-    }
-    return kIOReturnSuccess;
+    if (!sd || ic->ic_state <= IEEE80211_S_INIT) return kIOReturnNotReady;
+    return beginScanRequest(true);
 }
 
 IOReturn AirportMarvell::
@@ -1530,17 +1509,21 @@ getSCAN_RESULT(OSObject *object, struct apple80211_scan_result **sr)
 {
     struct ieee80211com *ic = fHalService->get80211Controller();
 
-    if (fNextNodeToSend == NULL) {
-        if (fScanResultWrapping) {
-            fScanResultWrapping = false;
-            return 5;
-        } else {
-            fNextNodeToSend = RB_MIN(ieee80211_tree, &ic->ic_tree);
-            if (fNextNodeToSend == NULL)
-                return 12;
-        }
+    if (!sr) return kIOReturnBadArgument;
+    if (fScanResultWrapping) {
+        fScanResultWrapping = false;
+        scanCursor = 0;
+        return 5;
     }
-//    XYLog("%s ni_bssid=%s ni_essid=%s channel=%d flags=%d asr_cap=%d asr_nrates=%d asr_ssid_len=%d asr_ie_len=%d asr_rssi=%d\n", __FUNCTION__, ether_sprintf(fNextNodeToSend->ni_bssid), fNextNodeToSend->ni_essid, ieee80211_chan2ieee(ic, fNextNodeToSend->ni_chan), ieeeChanFlag2apple(fNextNodeToSend->ni_chan->ic_flags), fNextNodeToSend->ni_capinfo, fNextNodeToSend->ni_rates.rs_nrates, fNextNodeToSend->ni_esslen, fNextNodeToSend->ni_rsnie_tlv == NULL ? 0 : fNextNodeToSend->ni_rsnie_tlv_len, fNextNodeToSend->ni_rssi);
+    // A firmware refresh can replace the RB tree between GETs. Never keep
+    // a borrowed node beyond the current ioctl.
+    struct ieee80211_node *fNextNodeToSend = RB_MIN(ieee80211_tree, &ic->ic_tree);
+    for (UInt32 i=0; fNextNodeToSend && i<scanCursor; ++i)
+        fNextNodeToSend = RB_NEXT(ieee80211_tree, &ic->ic_tree, fNextNodeToSend);
+    if (!fNextNodeToSend) {
+        scanCursor = 0;
+        return 12;
+    }
     apple80211_scan_result* result = (apple80211_scan_result* )fNextNodeToSend->verb;
     bzero(result, sizeof(*result));
     result->version = APPLE80211_VERSION;
@@ -1583,6 +1566,7 @@ getSCAN_RESULT(OSObject *object, struct apple80211_scan_result **sr)
         memcpy(&result->asr_ssid, fNextNodeToSend->ni_essid, result->asr_ssid_len);
 
     *sr = result;
+    ++scanCursor;
 
     fNextNodeToSend = RB_NEXT(ieee80211_tree, &ic->ic_tree, fNextNodeToSend);
     if (fNextNodeToSend == NULL)

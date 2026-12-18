@@ -259,7 +259,9 @@ public:
     
     //IO80211
     uint8_t power_state;
-    struct ieee80211_node *fNextNodeToSend;
+    UInt32 scanTicket, scanCursor;
+    IOReturn beginScanRequest(bool refresh);
+    void finishScanRequest(bool cancel, bool notify);
     bool fScanResultWrapping;
     IOTimerEventSource *scanSource;
     

@@ -9949,48 +9949,29 @@ Marvell8897::hwRefreshTask()
     MWLOG("refresh: scan %s, ic_tree aps=%u", ok ? "ok" : "failed", fSoftc.scanAps);
 }
 
-/*
- * Called from the overlay's fakeScanDone timer (100 ms after setSCAN_REQ
- * arms it). Returns true while a connected sweep asked for by the UI is being
- * served; false means "post APPLE80211_M_SCAN_DONE now".
- *
- * Upstream's setSCAN_REQ() answers APPLE80211_SCAN_TYPE_FAST (what the Wi-Fi
- * menu sends) from the cache without touching the radio, so without this hook
- * clicking the menu only re-posts the boot scan's list. On 2026-12-17 the
- * overlay waits on this gate and posts SCAN_DONE only after the 0x0107 sweep
- * has refreshed ic_tree.
- */
-bool
-Marvell8897::mwScanForUi()
+UInt32
+Marvell8897::mwBeginUiScan()
 {
     const UInt64 now = mwAbsMs();
-    if (fSoftc.uiScanActive == 0) {
-        if (fSoftc.assocAid == 0 || !fSoftc.extScanOn ||
-            !fSoftc.radioUp || fSoftc.radioDegraded || fSoftc.scanRefreshOff)
-            return false;
-        if (fSoftc.lastExtScanMs != 0 && now >= fSoftc.lastExtScanMs &&
-            (now - fSoftc.lastExtScanMs) < fSoftc.extScanGapMs)
-            return false;           /* the cache is fresh enough */
-        if (fSoftc.extScanHoldUntil != 0 && now < fSoftc.extScanHoldUntil)
-            return false;           /* backing off after a failed ext sweep */
-        fSoftc.uiScanActive = 1;
-        fSoftc.uiScanDeadline = now + 26000;
+    const UInt32 id = fSoftc.uiScan.begin(fSoftc.sta.session(), now);
+    if (id && fSoftc.assocAid && fSoftc.extScanOn && fSoftc.radioUp &&
+        !fSoftc.radioDegraded && !fSoftc.scanRefreshOff &&
+        now >= fSoftc.extScanHoldUntil &&
+        (!fSoftc.lastExtScanMs || now - fSoftc.lastExtScanMs >= fSoftc.extScanGapMs)) {
         fSoftc.scanWanted = 1;
         mwSignalWork();
-        MWLOG("refresh: UI scan request queued");
-        return true;
     }
-    if (now >= fSoftc.uiScanDeadline) {
-        MWLOG("refresh: UI scan request timed out waiting for the sweep");
-        fSoftc.uiScanActive = 0;
-        fSoftc.scanWanted = 0;
-        return false;
-    }
-    if (fSoftc.scanWanted || fSoftc.refreshWanted || fSoftc.refreshPending ||
-        fSoftc.extScanRunning || fSoftc.bgScanActive)
-        return true;
-    fSoftc.uiScanActive = 0;
-    return false;
+    return id;
+}
+
+bool
+Marvell8897::mwFinishUiScan(UInt32 id, bool cancel)
+{
+    const bool pending = fSoftc.scanWanted || fSoftc.refreshWanted ||
+        fSoftc.refreshPending || fSoftc.extScanRunning || fSoftc.bgScanActive;
+    const UInt32 epoch = fSoftc.sta.session();
+    if (!cancel && fSoftc.uiScan.waiting(id, epoch, mwAbsMs(), pending)) return false;
+    return fSoftc.uiScan.finish(id, cancel || epoch != fSoftc.uiScan.epoch, pending);
 }
 
 /*

@@ -1226,8 +1226,7 @@ struct mw8897_softc {
     UInt32              extScanEvCount;
     UInt64              extScanHoldUntil;  /* backoff after a failed ext sweep */
     UInt64              lastExtScanMs;
-    volatile UInt32     uiScanActive;     /* fakeScanDone waits for the sweep */
-    UInt64              uiScanDeadline;
+    MwUiScan            uiScan;
     /*
      * Events the firmware sends that this HAL does not act on (2026-11-18).
      * Counted only, never handled: the question they answer is whether the
@@ -2226,7 +2225,8 @@ private:
     bool   mwRefreshBlocked();
     bool   hwStartRefreshThread();
 public:
-    bool   mwScanForUi();              /* overlay fakeScanDone wait gate */
+    UInt32 mwBeginUiScan();
+    bool mwFinishUiScan(UInt32 id, bool cancel);
 private:
     static void hwRefreshThreadEntry(void *param, wait_result_t code);
     void   hwRefreshTask();

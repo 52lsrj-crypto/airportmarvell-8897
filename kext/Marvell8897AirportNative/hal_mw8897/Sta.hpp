@@ -26,6 +26,38 @@ struct MwRxDrops {
     void record(Reason why) { ++total; ++byReason[why]; }
 };
 
+// A UI request may finish from cache while the independent firmware
+// refresh is still pending. Only the holder of this ticket can notify.
+struct MwUiScan {
+    UInt32 serial, owner, epoch, cached, completed, cancelled;
+    UInt64 deadline;
+    UInt32 begin(UInt32 session, UInt64 now) {
+        const UInt32 id = __atomic_add_fetch(&serial, 1u, __ATOMIC_RELAXED);
+        UInt32 empty = 0;
+        if (!id || !__atomic_compare_exchange_n(&owner, &empty, id, false,
+                                                __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+            return 0;
+        epoch = session;
+        deadline = now + 1500;
+        return id;
+    }
+    UInt32 current() const { return __atomic_load_n(&owner, __ATOMIC_ACQUIRE); }
+    bool waiting(UInt32 id, UInt32 session, UInt64 now, bool pending) const {
+        return id && current()==id && epoch==session && pending && now<deadline;
+    }
+    bool finish(UInt32 id, bool cancel, bool cache) {
+        if (!id || !__atomic_compare_exchange_n(&owner, &id, 0u, false,
+                                                __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+            return false;
+        if (cancel) ++cancelled;
+        else {
+            ++completed;
+            if (cache) ++cached;
+        }
+        return true;
+    }
+};
+
 struct MwWmm {
     UInt16 cost[4];
     UInt8 acm, disabled, required, admitted, status;

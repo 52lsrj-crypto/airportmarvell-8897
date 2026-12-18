@@ -545,6 +545,8 @@ bool AirportMarvell::start(IOService *provider)
         return false;
     }
     fWatchdogWorkLoop->addEventSource(watchdogTimer);
+    scanTicket = scanCursor = 0;
+    fScanResultWrapping = false;
     scanSource = IOTimerEventSource::timerEventSource(this, &fakeScanDone);
     _fWorkloop->addEventSource(scanSource);
     scanSource->enable();
@@ -583,26 +585,47 @@ void AirportMarvell::watchdogAction(IOTimerEventSource *timer)
     watchdogTimer->setTimeoutMS(kWatchDogTimerPeriod);
 }
 
+IOReturn AirportMarvell::beginScanRequest(bool refresh)
+{
+    Marvell8897 *mw = marvell();
+    if (!mw || !scanSource) return kIOReturnNotReady;
+    if (scanTicket) return kIOReturnBusy;
+    scanTicket = mw->mwBeginUiScan();
+    if (!scanTicket) return kIOReturnBusy;
+    scanCursor = 0;
+    fScanResultWrapping = false;
+    if (refresh) ieee80211_begin_cache_bgscan(&mw->get80211Controller()->ic_ac.ac_if);
+    scanSource->enable();
+    if (scanSource->setTimeoutMS(100) != kIOReturnSuccess) {
+        finishScanRequest(true, false);
+        return kIOReturnError;
+    }
+    return kIOReturnSuccess;
+}
+
+void AirportMarvell::finishScanRequest(bool cancel, bool notify)
+{
+    const UInt32 ticket = scanTicket;
+    if (!ticket) return;
+    Marvell8897 *mw = marvell();
+    if (mw && !mw->mwFinishUiScan(ticket, cancel)) {
+        if (!cancel && scanSource && scanTicket == ticket &&
+            scanSource->setTimeoutMS(100) != kIOReturnSuccess)
+            finishScanRequest(true, true);
+        return;
+    }
+    if (scanTicket != ticket) return;
+    if (scanSource) scanSource->cancelTimeout();
+    scanTicket = scanCursor = 0;
+    fScanResultWrapping = false;
+    if (notify && getNetworkInterface())
+        getNetworkInterface()->postMessage(APPLE80211_M_SCAN_DONE);
+}
+
 void AirportMarvell::fakeScanDone(OSObject *owner, IOTimerEventSource *sender)
 {
     AirportMarvell *that = (AirportMarvell *)owner;
-    /*
-     * 2026-12-17: upstream's setSCAN_REQ() answers APPLE80211_SCAN_TYPE_FAST
-     * (the Wi-Fi menu click) with this 100 ms timer and never touches the
-     * radio. On the 8897 the HAL can now sweep while associated (HostCmd
-     * 0x0107), so wait for that sweep and post SCAN_DONE only once ic_tree is
-     * fresh. mwScanForUi() returns false straight away when unassociated, when
-     * a recent sweep is still fresh, or after its deadline, so airportd is
-     * never left waiting indefinitely.
-     */
-    if (sMwHal != NULL && sMwHal->mwScanForUi()) {
-        if (sender != NULL) {
-            sender->setTimeoutMS(120);
-            sender->enable();
-        }
-        return;
-    }
-    that->getNetworkInterface()->postMessage(APPLE80211_M_SCAN_DONE);
+    if (sender && sender == that->scanSource) that->finishScanRequest(false, true);
 }
 
 const OSString * AirportMarvell::newVendorString() const
@@ -659,6 +682,7 @@ IOReturn AirportMarvell::selectMedium(const IONetworkMedium *medium)
 
 void AirportMarvell::stop(IOService *provider)
 {
+    finishScanRequest(true, false);
     XYLog("%s\n", __FUNCTION__);
     struct _ifnet *ifp = &fHalService->get80211Controller()->ic_ac.ac_if;
     if (sNotifyController == this) sNotifyController = nullptr;
@@ -812,6 +836,7 @@ IOReturn AirportMarvell::enableAdapter(IONetworkInterface *netif)
 
 void AirportMarvell::disableAdapter(IONetworkInterface *netif)
 {
+    finishScanRequest(true, true);
     watchdogTimer->cancelTimeout();
     watchdogTimer->disable();
     fHalService->disable(netif);
