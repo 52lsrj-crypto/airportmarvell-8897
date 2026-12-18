@@ -1,0 +1,22 @@
+Marvell 88W8897 AirportMarvell V@VERSION@ · macOS Monterey 12 · x86_64
+Build marker: @BUILD@
+
+Install
+Back up a bootable EFI and keep a recovery connection. Remove earlier copies
+through their original uninstall procedure. Copy AirportMarvell.kext into
+EFI/OC/Kexts. Enable one Kernel > Add entry for the bundle, using
+Contents/MacOS/AirportMarvell and Contents/Info.plist. Validate config.plist
+with the matching ocvalidate and reboot. If startup fails, boot the backup
+EFI and restore the previous kext and configuration together.
+
+Protocol and changes
+Native Wi-Fi for Surface Pro 4 with PCIe 11ab:2b38. WPA2-Personal and
+WPA2-Enterprise use CCMP. For enterprise networks, verify the server name
+and trusted CA with your administrator. WPA3, mandatory PMF and AWDL are
+unsupported. Earlier tests on Monterey 12.7.6 covered enterprise login,
+DHCP and HTTPS. This Release build has not been boot-tested.
+
+Feedback
+Report your model, macOS build, driver version and reproduction steps at
+https://github.com/Xiufeng-dev/AirportMarvell/issues
+Remove network names, addresses, account details and credentials first.
