@@ -303,7 +303,23 @@ struct MwSta {
     UInt32 scan, scanEpoch, scanStops, scanReports, scanRetry, abortScan;
     UInt32 bgArmed, scanChunks, scanBusy;
     UInt32 pendingWmm, paused, closing, pendingCsa, rxEpoch;
-    UInt64 lastTransferMs;
+    UInt64 lastTransferMs, trafficWindowMs, quietUntilMs;
+    UInt32 trafficPackets, scanLoadHolds;
+    // A brief inter-burst TCP gap is not a safe time to arm 8897 BG_SCAN.
+    // Only the PCIe service owner records traffic. The refresh worker only
+    // reads the published deadline, including after acquiring the chip gate.
+    void transferred(UInt64 now) {
+        lastTransferMs = now;
+        if (!trafficWindowMs || now < trafficWindowMs || now-trafficWindowMs >= 1000) {
+            trafficWindowMs = now;
+            trafficPackets = 0;
+        }
+        if (++trafficPackets >= 32)
+            __atomic_store_n(&quietUntilMs, now + 2500, __ATOMIC_RELEASE);
+    }
+    bool underLoad(UInt64 now) const {
+        return now < __atomic_load_n(&quietUntilMs, __ATOMIC_ACQUIRE);
+    }
     UInt32 session() const { return __atomic_load_n(&epoch, __ATOMIC_ACQUIRE); }
     bool active(UInt32 e) const { return e == session() && !closing; }
     void account(UInt32 index, UInt8 ac, UInt8 n, UInt64 posted = 0,

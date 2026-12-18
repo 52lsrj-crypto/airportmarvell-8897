@@ -2978,7 +2978,7 @@ Marvell8897::hwPollRx()
              * what answers the C3b question: did the AP's controlled port ever
              * open for us.
              */
-            fSoftc.sta.lastTransferMs = mwAbsMs();
+            fSoftc.sta.transferred(mwAbsMs());
             fSoftc.rxFrames++;
             if ((fr[0] & fr[1] & fr[2] & fr[3] & fr[4] & fr[5]) == 0xff)
                 fSoftc.rxGroup++;
@@ -6844,6 +6844,9 @@ Marvell8897::mwStaSession(const UInt8 *peer)
     sta.closing = 1;
     sta.paused = sta.pendingCsa = sta.pendingWmm = 0;
     sta.ba.reset();
+    sta.trafficWindowMs = sta.lastTransferMs = 0;
+    sta.trafficPackets = 0;
+    __atomic_store_n(&sta.quietUntilMs, 0ull, __ATOMIC_RELEASE);
     sta.baWatch.reset();
     sta.linkWatch.reset();
     sta.progressFault = 0;
@@ -9859,7 +9862,7 @@ Marvell8897::mwRefreshBlocked()
     // main.c:331-439. Feedback from both data queues takes precedence
     // over a background refresh. Use one existing idle service interval
     // to avoid treating the gap between TCP bursts as a quiet interface.
-    if (sta.closing || sta.paused || sta.pendingWmm || sta.ba.pending ||
+    if (sta.underLoad(mwAbsMs()) || sta.closing || sta.paused || sta.pendingWmm || sta.ba.pending ||
         sta.pendingCsa || sta.scan || sta.queued || sta.inFlight ||
         fSoftc.commands.fenced || fSoftc.commands.stopped ||
         fSoftc.txPending || fSoftc.irq.pending() ||
@@ -9964,6 +9967,10 @@ Marvell8897::mwBeginUiScan()
 {
     const UInt64 now = mwAbsMs();
     const UInt32 id = fSoftc.uiScan.begin(fSoftc.sta.session(), now);
+    if (id && fSoftc.assocAid && fSoftc.sta.underLoad(now)) {
+        ++fSoftc.sta.scanLoadHolds;
+        return id; // complete from cache without handing an expired ticket to firmware
+    }
     if (id && fSoftc.assocAid && fSoftc.extScanOn && fSoftc.radioUp &&
         !fSoftc.radioDegraded && !fSoftc.scanRefreshOff &&
         now >= fSoftc.extScanHoldUntil &&
@@ -9977,10 +9984,11 @@ Marvell8897::mwBeginUiScan()
 bool
 Marvell8897::mwFinishUiScan(UInt32 id, bool cancel)
 {
-    const bool pending = fSoftc.scanWanted || fSoftc.refreshWanted ||
+    const bool pending = fSoftc.sta.underLoad(mwAbsMs()) || fSoftc.scanWanted || fSoftc.refreshWanted ||
         fSoftc.refreshPending || fSoftc.extScanRunning || fSoftc.bgScanActive;
     const UInt32 epoch = fSoftc.sta.session();
-    if (!cancel && fSoftc.uiScan.waiting(id, epoch, mwAbsMs(), pending)) return false;
+    if (!cancel && !fSoftc.sta.underLoad(mwAbsMs()) &&
+        fSoftc.uiScan.waiting(id, epoch, mwAbsMs(), pending)) return false;
     return fSoftc.uiScan.finish(id, cancel || epoch != fSoftc.uiScan.epoch, pending);
 }
 
@@ -10703,7 +10711,7 @@ Marvell8897::hwTxSend(const UInt8 *eth, UInt32 len, UInt8 priority, UInt32 frame
     fSoftc.link.txBytes += msduBytes ? msduBytes : len;
     fSoftc.link.txPackets += frames;
     fSoftc.sta.account(idx, mwAc(priority), (UInt8)frames, posted, acks, ackSum);
-    fSoftc.sta.lastTransferMs = posted / 1000;
+    fSoftc.sta.transferred(posted / 1000);
     fSoftc.txWr = mwTxRingNext(fSoftc.txWr, MW8897_MAX_TXRX_BD);
 
     mwTxBeginBatch(isEapol);
@@ -11428,6 +11436,7 @@ Marvell8897::mwPublishStatus()
     fSoftc.dev->setProperty("mw8897.ba.lastAffected", sta.baAffected, 32);
     fSoftc.dev->setProperty("mw8897.link.progressFault", sta.progressFault, 32);
     fSoftc.dev->setProperty("mw8897.ba.replacing", sta.ba.replacing, 32);
+    fSoftc.dev->setProperty("mw8897.scan.loadHolds", sta.scanLoadHolds, 32);
     fSoftc.dev->setProperty("mw8897.ba.delPending", sta.ba.pending, 32);
     fSoftc.dev->setProperty("mw8897.ba.delFailed", sta.ba.failed, 32);
     fSoftc.dev->setProperty("mw8897.ba.delErrors", sta.ba.failures, 32);
