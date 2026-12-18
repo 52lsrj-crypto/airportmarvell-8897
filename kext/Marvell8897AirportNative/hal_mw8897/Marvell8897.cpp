@@ -3243,9 +3243,8 @@ Marvell8897::mwDeauthCurrent()
 
     MwDeauthCmd da;
     memset(&da, 0, sizeof(da));
-    struct ieee80211com *dic = &fSoftc.ic;
-    if (dic->ic_bss != NULL)
-        memcpy(da.mac_addr, dic->ic_bss->ni_bssid, 6);
+    // The OS BSS can already describe a new selection.
+    memcpy(da.mac_addr, fSoftc.sta.peer, sizeof(da.mac_addr));
     da.reason_code = 3;             /* IEEE80211_REASON_AUTH_LEAVE */
 
     MwCmdReply dresp;
@@ -6843,6 +6842,7 @@ Marvell8897::mwStaSession(const UInt8 *peer)
     IOLockLock(fSoftc.chPtrLock);
     sta.closing = 1;
     sta.paused = sta.pendingCsa = sta.pendingWmm = 0;
+    __atomic_store_n(&fSoftc.retireEpoch, 0u, __ATOMIC_RELEASE);
     sta.ba.reset();
     sta.trafficWindowMs = sta.lastTransferMs = 0;
     sta.trafficPackets = 0;
@@ -8798,6 +8798,21 @@ Marvell8897::mwMainProcess()
         if (!fSoftc.cmdInFlight) mwHandleLinkLost();
         return drained;
     }
+    const UInt32 retire = __atomic_load_n(&fSoftc.retireEpoch, __ATOMIC_ACQUIRE);
+    if (retire && !fSoftc.cmdInFlight && !fSoftc.commands.fenced) {
+        const UInt32 gate = mwChipTake(&fSoftc, MW_GATE_ASSOC, 0, "cancel-assoc");
+        if (gate) {
+            UInt32 expected = retire;
+            if (__atomic_compare_exchange_n(&fSoftc.retireEpoch, &expected, 0u, false,
+                                             __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE) &&
+                fSoftc.sta.active(retire) && fSoftc.assocAid) {
+                mwWpaSetPort(false);
+                if (mwDeauthCurrent()) ++fSoftc.retireCount;
+                else ++fSoftc.retireErrors;
+            }
+            mwChipPut(&fSoftc, gate);
+        }
+    }
     if (!fSoftc.sta.closing && fSoftc.sta.rxEpoch == fSoftc.sta.session())
         mwRxReorService();
     // New commands, link changes and pending STA events outrank scanning
@@ -9108,6 +9123,8 @@ Marvell8897::hwServiceLoop()
                                    (nows2 >= fSoftc.joinHoldUntil);
             if (fSoftc.enabled && !fSoftc.radioDegraded && !fSoftc.cmdInFlight &&
                 fSoftc.assocAid == 0 && !fSoftc.joinPending &&
+                fSoftc.ic.ic_des_esslen && (!fSoftc.expiredJoin ||
+                fSoftc.expiredJoin != fSoftc.joinGeneration) &&
                 !fSoftc.assocPending && idleState && holdClear &&
                 fSoftc.noAssocRetries < MW8897_NOASSOC_MAX) {
                 if (fSoftc.noAssocSinceMs == 0) {

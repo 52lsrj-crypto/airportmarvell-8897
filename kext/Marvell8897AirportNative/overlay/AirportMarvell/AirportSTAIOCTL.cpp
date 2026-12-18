@@ -1211,7 +1211,7 @@ IOReturn AirportMarvell::setDISASSOCIATE(OSObject *object)
 
     finishScanRequest(true, true);
     // Invalidate pending worker completions even if the radio is going down.
-    if (marvell()) marvell()->mwRequestEnterprise(false);
+    if (marvell()) marvell()->mwCancelAssociation();
     if (ic->ic_state < IEEE80211_S_SCAN) return kIOReturnSuccess;
     if (ic->ic_state > IEEE80211_S_AUTH && ic->ic_bss != NULL)
         IEEE80211_SEND_MGMT(ic, ic->ic_bss, IEEE80211_FC0_SUBTYPE_DEAUTH, IEEE80211_REASON_AUTH_LEAVE);

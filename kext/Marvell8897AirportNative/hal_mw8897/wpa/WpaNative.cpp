@@ -240,6 +240,18 @@ static bool mwIsM4(const UInt8 *p)
     return (ki & 0x1fc8) == 0x0308;
 }
 
+// net80211 may clear the selected BSS as soon as the ioctl returns.
+// Disconnect the actual firmware peer on the worker, never the next AP.
+void Marvell8897::mwCancelAssociation()
+{
+    const UInt32 epoch = fSoftc.sta.session();
+    mwRequestEnterprise(false);
+    if (fSoftc.assocAid && fSoftc.sta.active(epoch)) {
+        __atomic_store_n(&fSoftc.retireEpoch, epoch, __ATOMIC_RELEASE);
+        mwSignalWork();
+    }
+}
+
 void Marvell8897::mwRequestEnterprise(bool enabled)
 {
     __atomic_add_fetch(&fSoftc.joinGeneration, 1u, __ATOMIC_ACQ_REL);
@@ -1192,6 +1204,8 @@ Marvell8897::mwWpaPublishStatus()
     fSoftc.dev->setProperty("mw8897.wpa.grouprekeyfail",
                             (unsigned long long)gWpa.groupReKeyFail, 32);
     fSoftc.dev->setProperty("mw8897.wpa.enterprise", (UInt32)gWpa.enterprise, 32);
+    fSoftc.dev->setProperty("mw8897.wpa.retireCount", fSoftc.retireCount, 32);
+    fSoftc.dev->setProperty("mw8897.wpa.retireErrors", fSoftc.retireErrors, 32);
     fSoftc.dev->setProperty("mw8897.wpa.eapPhase", (UInt32)gEnt.phase(), 32);
     fSoftc.dev->setProperty("mw8897.wpa.eapQueued", fSoftc.eapQueued, 32);
     fSoftc.dev->setProperty("mw8897.wpa.eapCancelled", fSoftc.eapCancelled, 32);
