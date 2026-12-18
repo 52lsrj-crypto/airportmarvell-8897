@@ -2598,7 +2598,7 @@ Marvell8897::mwRxDispatch(const UInt8 *frame, UInt32 len, bool amsdu)
     }
     if (!mwAmsduValid(frame, len, fSoftc.mac)) {
         fSoftc.amsduRxBad++;
-        fSoftc.rxDrop++;
+        fSoftc.rxDrop.record(MwRxDrops::aggregate);
         return;
     }
     fSoftc.amsduRxOk++;
@@ -2918,7 +2918,7 @@ Marvell8897::mwCollectRx()
         if (fSoftc.rxBufsMap) {
             if (fSoftc.rxBufsMap->readBytes((UInt64)idx * MW8897_RX_BUF_SIZE,
                                            dst, MW8897_RX_BUF_SIZE) != kIOReturnSuccess) {
-                ++fSoftc.rxDrop;
+                fSoftc.rxDrop.record(MwRxDrops::dma);
                 break;
             }
         } else {
@@ -2932,7 +2932,7 @@ Marvell8897::mwCollectRx()
         ++handled;
         if (!valid) {
             ++fSoftc.sta.badRx;
-            ++fSoftc.rxDrop;
+            fSoftc.rxDrop.record(MwRxDrops::descriptor);
             continue;
         }
         fSoftc.sta.rxTag[irq.rxTail] = epoch;
@@ -2962,6 +2962,7 @@ Marvell8897::hwPollRx()
     while (irq.pending() && handled < MW8897_MAX_TXRX_BD) {
         if (!fSoftc.sta.active(fSoftc.sta.rxTag[irq.rxHead])) {
             ++fSoftc.sta.staleRx;
+            fSoftc.rxDrop.record(MwRxDrops::stale);
             irq.consume();
             ++handled;
             continue;
@@ -3065,7 +3066,7 @@ Marvell8897::hwPollRx()
             if (!consumed && rxType != 0xE7)
                 mwRxDispatch(fr, pktLen, rxType == 0xE6);
         } else if (pktLen != 0) {
-            fSoftc.rxDrop++;
+            fSoftc.rxDrop.record(MwRxDrops::payload);
         }
 
         irq.consume();
@@ -3164,12 +3165,12 @@ Marvell8897::hwRxDeliver(const UInt8 *frame, UInt32 len, bool snap)
     struct _ifnet *ifp = &ic->ic_ac.ac_if;
 
     if (frame == NULL || len < 14 || len > MW8897_RX_BUF_SIZE) {
-        fSoftc.rxDrop++;
+        fSoftc.rxDrop.record(MwRxDrops::ethernet);
         return false;
     }
     /* Never push into an ifnet the stack has taken down. */
     if (!fSoftc.enabled || !(ifp->if_flags & IFF_UP) || ifp->iface == NULL) {
-        fSoftc.rxDrop++;
+        fSoftc.rxDrop.record(MwRxDrops::interface);
         return false;
     }
 
@@ -3179,13 +3180,13 @@ Marvell8897::hwRxDeliver(const UInt8 *frame, UInt32 len, bool snap)
     if (snap) {
         // mwAmsduValid already rejected EAPOL and invalid SNAP lengths.
         if (len < 22 || len > 1522) {
-            fSoftc.rxDrop++;
+            fSoftc.rxDrop.record(MwRxDrops::snap);
             return false;
         }
         len -= 8;
     } else if (eapol && mwEnterpriseActive()) {
         if (!mwEnterpriseRx(frame, len)) {
-            ++fSoftc.rxDrop;
+            fSoftc.rxDrop.record(MwRxDrops::eapol);
             return false;
         }
     } else if (eapol && mwWpaHandleEapol(frame, len)) {
@@ -3194,7 +3195,7 @@ Marvell8897::hwRxDeliver(const UInt8 *frame, UInt32 len, bool snap)
     if ((eapol && !mwEnterpriseActive()) ||
         (!eapol && (mwEnterpriseBlocked() ||
          (mwWpaActive() && (!ic->ic_bss || !ic->ic_bss->ni_port_valid))))) {
-        ++fSoftc.rxDrop;
+        fSoftc.rxDrop.record(eapol ? MwRxDrops::eapol : MwRxDrops::port);
         return false;
     }
 
@@ -3230,7 +3231,7 @@ Marvell8897::hwRxDeliver(const UInt8 *frame, UInt32 len, bool snap)
     if (mbuf_allocpacket(MBUF_DONTWAIT, mlen, &chunks, &m) != 0 || m == NULL) {
         if (fSoftc.rxNoBuf++ < 8)
             MWLOG("rx: no packet buffer (memory pressure), dropping frames");
-        fSoftc.rxDrop++;
+        fSoftc.rxDrop.record(MwRxDrops::memory);
         return false;
     }
     mbuf_setlen(m, mlen);
@@ -9728,7 +9729,7 @@ Marvell8897::hwServiceLoop()
     }
 
     MWLOG("service: thread exiting (rxFrames=%u fed=%u drop=%u group=%u ucast=%u other=%u)",
-          fSoftc.rxFrames, fSoftc.rxFed, fSoftc.rxDrop,
+          fSoftc.rxFrames, fSoftc.rxFed, fSoftc.rxDrop.total,
           fSoftc.rxGroup, fSoftc.rxUcast, fSoftc.rxOther);
 
     /*

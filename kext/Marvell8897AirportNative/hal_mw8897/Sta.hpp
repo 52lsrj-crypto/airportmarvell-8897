@@ -20,6 +20,12 @@ enum {
     MwStaScanIdle = 0, MwStaScanLegacy, MwStaScanExt, MwStaScanBg
 };
 
+struct MwRxDrops {
+    enum Reason { aggregate, dma, descriptor, payload, ethernet, interface, snap, eapol, port, memory, stale, reasons };
+    UInt32 total, byReason[reasons];
+    void record(Reason why) { ++total; ++byReason[why]; }
+};
+
 struct MwWmm {
     UInt16 cost[4];
     UInt8 acm, disabled, required, admitted, status;

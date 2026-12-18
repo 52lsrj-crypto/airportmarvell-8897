@@ -1328,7 +1328,23 @@ Marvell8897::mwWpaPublishStatus()
     fSoftc.dev->setProperty("mw8897.rx.fed",
                             (unsigned long long)fSoftc.rxFed, 32);
     fSoftc.dev->setProperty("mw8897.rx.drop",
-                            (unsigned long long)fSoftc.rxDrop, 32);
+                            (unsigned long long)fSoftc.rxDrop.total, 32);
+    static const char *const dropNames[] = {
+        "mw8897.rx.drop.aggregate",
+        "mw8897.rx.drop.dma",
+        "mw8897.rx.drop.descriptor",
+        "mw8897.rx.drop.payload",
+        "mw8897.rx.drop.ethernet",
+        "mw8897.rx.drop.interface",
+        "mw8897.rx.drop.snap",
+        "mw8897.rx.drop.eapol",
+        "mw8897.rx.drop.port",
+        "mw8897.rx.drop.memory",
+        "mw8897.rx.drop.stale",
+    };
+    static_assert(sizeof(dropNames)/sizeof(*dropNames) == MwRxDrops::reasons, "RX counters");
+    for (unsigned i = 0; i < MwRxDrops::reasons; ++i)
+        fSoftc.dev->setProperty(dropNames[i], fSoftc.rxDrop.byReason[i], 32);
     /* Frames lost because no packet buffer could be had without blocking.
      * Climbing here under memory pressure is expected and healthy: the
      * alternative was parking the RX thread forever. */

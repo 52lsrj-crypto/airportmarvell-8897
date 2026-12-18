@@ -539,7 +539,7 @@ struct mw8897_softc {
     volatile bool       serviceExited;
     thread_t            serviceThread;
     UInt32              rxFed;        /* frames handed to the network stack */
-    UInt32              rxDrop;       /* too short / not up / no mbuf */
+    MwRxDrops           rxDrop;       /* too short / not up / no mbuf */
     UInt32              rxNoBuf;      /* frames dropped for want of an mbuf */
     UInt32              rxGroup;      /* broadcast+multicast, P3's fRxBcast/fRxMcast */
     UInt32              rxUcast;      /* unicast */
