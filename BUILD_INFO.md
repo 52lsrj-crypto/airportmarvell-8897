@@ -2,6 +2,8 @@
 
 Use macOS Monterey, Xcode 14.2 and Python 3. Start from a clean checkout of the Marvell source.
 
+`main` contains post-V1.0.0 source refactoring that is not part of the published V1.0.0 package. Use tag `V1.0.0` to reproduce the published driver; builds from `main` keep version `1.0.0` and carry their own commit marker.
+
 The V1.0.0 ZIP contains the driver tested on a Surface Pro 4. Its build marker is `_20261218-7eb795903`. The release tag adds documentation and updates the packaged `README.txt`. The executable and `Info.plist` are unchanged.
 
 To reproduce the driver marker, run `git switch --detach 7eb795903` before building. For the updated package guide, render `scripts/README.in` from the V1.0.0 tag with that marker and version `1.0.0`. Building directly from the tag uses the tag commit’s own marker.

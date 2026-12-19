@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Split the 88W8897 HAL into per-subsystem translation units under `hal_mw8897/` and compile the WPA units independently in the Xcode project.
+- Scope net80211 callbacks, scan scratch buffers, freeze snapshots, WPA credentials and Enterprise queues to each adapter.
+- Remove duplicate join BSS matching and network identity and IE dumps.
+
 ## V1.0.0 · 2026-12-19
 
 - Separate the Marvell driver identity, PCI match, registered classes and exported symbols. Remove the Intel firmware generator and hardware backends.
