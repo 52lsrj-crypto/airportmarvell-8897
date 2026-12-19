@@ -1,3 +1,4 @@
+// Reused from kext/Marvell8897/WpaCrypto.cpp.
 /*
  * WpaCrypto.cpp - minimal crypto primitives for WPA2-PSK (4-way handshake).
  *
@@ -9,7 +10,7 @@
  */
 
 #include <IOKit/IOLib.h>
-#include <stdint.h>
+#include "Wpa.hpp"
 
 extern "C" {
 

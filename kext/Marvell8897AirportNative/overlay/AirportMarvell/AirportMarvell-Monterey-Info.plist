@@ -39,7 +39,7 @@
 		</dict>
 	</dict>
 	<key>NSHumanReadableCopyright</key>
-	<string>Copyright © 2020 钟先耀. All rights reserved.</string>
+	<string>Copyright © 2020 钟先耀. All rights reserved. AirportMarvell modifications © 2026 Xiufeng-dev.</string>
 	<key>OSBundleLibraries</key>
 	<dict>
 		<key>com.apple.driver.AppleACPIPlatform</key>

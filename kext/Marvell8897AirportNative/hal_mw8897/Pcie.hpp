@@ -1,3 +1,5 @@
+// Linux mwifiex (pcie.c, pcie.h): Copyright 2011-2020 NXP
+// macOS port and integration copyright (c) 2026 Xiufeng-dev
 #pragma once
 
 // PCIe 8897 only. See mwifiex pcie.c mwifiex_reg_8897 and main.h.

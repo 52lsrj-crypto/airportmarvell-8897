@@ -11,6 +11,7 @@
 * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 * GNU General Public License for more details.
 */
+// Marvell controller integration copyright (c) 2026 Xiufeng-dev
 #include "AirportMarvell.hpp"
 
 #include <crypto/sha1.h>
@@ -24,7 +25,7 @@
 #include <HAL/Marvell8897.hpp>
 
 /* Concrete mw8897 HAL, for the scan-request hook in fakeScanDone. */
-static Marvell8897 *sMwHal;
+
 
 #define super IO80211Controller
 OSDefineMetaClassAndStructors(AirportMarvell, IO80211Controller);
@@ -76,9 +77,9 @@ IOService* AirportMarvell::probe(IOService *provider, SInt32 *score)
     IOPCIDevice *device = OSDynamicCast(IOPCIDevice, provider);
     if (!device || !Marvell8897::mw8897_match(device) || !super::probe(provider, score))
         return nullptr;
-    sMwHal = static_cast<Marvell8897 *>(Marvell8897::create());
-    if (!sMwHal) return nullptr;
-    fHalService = sMwHal;
+    auto *mw = static_cast<Marvell8897 *>(Marvell8897::create());
+    if (!mw) return nullptr;
+    fHalService = mw;
     UInt8 msiCap = 0, msixCap = 0;
     device->findPCICapability(PCI_CAP_ID_MSIX, &msixCap);
     if (msixCap) pciMsiXClearAndSet(device, msixCap, PCI_MSIX_FLAGS_ENABLE, 0);
@@ -126,7 +127,7 @@ IONetworkInterface *AirportMarvell::createInterface()
 
 Marvell8897 *AirportMarvell::marvell() const
 {
-    return sMwHal && sMwHal == fHalService ? sMwHal : nullptr;
+    return static_cast<Marvell8897 *>(fHalService);
 }
 
 void AirportMarvell::associateSSID(uint8_t *ssid, uint32_t ssid_len, const struct ether_addr &bssid, uint32_t authtype_lower, uint32_t authtype_upper, uint8_t *key, uint32_t key_len, int key_index) 
@@ -395,12 +396,12 @@ createMediumTables(const IONetworkMedium **primary)
  * a driver whose SSID changed; LINK_CHANGED follows as it does on the virtual
  * interface enable/disable paths above.
  */
-static AirportMarvell *sNotifyController;
+
 
 extern "C" void
-itlwm_post_ssid_changed(void)
+itlwm_post_ssid_changed(IOEthernetController *controller)
 {
-    AirportMarvell *ctl = sNotifyController;
+    AirportMarvell *ctl = OSDynamicCast(AirportMarvell, controller);
     if (ctl == NULL)
         return;
     auto *inf = ctl->getNetworkInterface();
@@ -427,9 +428,9 @@ itlwm_post_ssid_changed(void)
  * switch could complete at the 802.11 layer and still leave en4 unconfigured.
  */
 extern "C" void
-itlwm_post_assoc_done(void)
+itlwm_post_assoc_done(IOEthernetController *controller)
 {
-    AirportMarvell *ctl = sNotifyController;
+    AirportMarvell *ctl = OSDynamicCast(AirportMarvell, controller);
     if (ctl == NULL)
         return;
     auto *inf = ctl->getNetworkInterface();
@@ -439,9 +440,9 @@ itlwm_post_assoc_done(void)
 }
 
 extern "C" void
-itlwm_post_rsn_done(void)
+itlwm_post_rsn_done(IOEthernetController *controller)
 {
-    AirportMarvell *ctl = sNotifyController;
+    AirportMarvell *ctl = OSDynamicCast(AirportMarvell, controller);
     if (ctl == NULL)
         return;
     auto *inf = ctl->getNetworkInterface();
@@ -450,26 +451,12 @@ itlwm_post_rsn_done(void)
     inf->postMessage(APPLE80211_M_RSN_HANDSHAKE_DONE);
 }
 
-extern "C" void
-itlwm_set_link_state(int up)
-{
-    AirportMarvell *ctl = sNotifyController;
-    if (ctl == NULL)
-        return;
-    auto *inf = ctl->getNetworkInterface();
-    if (inf == NULL)
-        return;
-    inf->setLinkState(up ? kIO80211NetworkLinkUp : kIO80211NetworkLinkDown, 0);
-    inf->postMessage(APPLE80211_M_LINK_CHANGED);
-}
-
 bool AirportMarvell::start(IOService *provider)
 {
     int boot_value = 0;
     if (!super::start(provider)) {
         return false;
     }
-    sNotifyController = this;
     if (!serviceMatching("AppleSMC")) {
         super::stop(provider);
         XYLog("No matching AppleSMC dictionary, failing\n");
@@ -564,7 +551,7 @@ bool AirportMarvell::start(IOService *provider)
 
 extern "C" bool itlwm_attach_ready(IOEthernetController *controller)
 {
-    AirportMarvell *ctl = sNotifyController;
+    AirportMarvell *ctl = OSDynamicCast(AirportMarvell, controller);
     return ctl && ctl == controller && ctl->publishStation();
 }
 
@@ -685,7 +672,6 @@ void AirportMarvell::stop(IOService *provider)
     finishScanRequest(true, false);
     XYLog("%s\n", __FUNCTION__);
     struct _ifnet *ifp = &fHalService->get80211Controller()->ic_ac.ac_if;
-    if (sNotifyController == this) sNotifyController = nullptr;
     super::stop(provider);
     if (fNetIf) disableAdapter(fNetIf);
     setLinkStatus(kIONetworkLinkValid);
@@ -700,14 +686,6 @@ bool AirportMarvell::
 setLinkStatus(UInt32 status, const IONetworkMedium * activeMedium, UInt64 speed, OSData * data)
 {
     struct _ifnet *ifq = &fHalService->get80211Controller()->ic_ac.ac_if;
-    /* TX-DIAG 2026-10-29: link-up publication is what starts the output thread. */
-    {
-        static int lseen;
-        if (lseen < 6) {
-            lseen++;
-            XYLog("setLinkStatus: status=0x%x current=0x%x\n", status, currentStatus);
-        }
-    }
     if (status == currentStatus) {
         return true;
     }
@@ -750,8 +728,6 @@ setLinkStateGated(OSObject *target, void *arg0, void *arg1, void *arg2, void *ar
 void AirportMarvell::releaseAll()
 {
     if (fHalService) {
-        if (sMwHal == fHalService)
-            sMwHal = NULL;
         fHalService->release();
         fHalService = NULL;
     }
@@ -787,8 +763,6 @@ void AirportMarvell::free()
 {
     XYLog("%s\n", __FUNCTION__);
     if (fHalService != NULL) {
-        if (sMwHal == fHalService)
-            sMwHal = NULL;
         fHalService->release();
         fHalService = NULL;
     }
@@ -897,17 +871,6 @@ UInt32 AirportMarvell::outputPacket(mbuf_t m, void *param)
     IOReturn ret = kIOReturnOutputSuccess;
     struct _ifnet *ifp = &fHalService->get80211Controller()->ic_ac.ac_if;
 
-    /* TX-DIAG 2026-10-29: is outputPacket reached at all, and with what state? */
-    {
-        static int oseen;
-        if (oseen < 8) {
-            oseen++;
-            XYLog("outputPacket: m=%p len=%llu state=%d queue=%p flags=0x%x\n",
-                  m, (unsigned long long)(m ? mbuf_pkthdr_len(m) : 0),
-                  (int)fHalService->get80211Controller()->ic_state,
-                  (void *)ifp->if_snd.queue, (unsigned)ifp->if_flags);
-        }
-    }
     
     if (fHalService->get80211Controller()->ic_state != IEEE80211_S_RUN || ifp->if_snd.queue == NULL) {
         if (m && mbuf_type(m) != MBUF_TYPE_FREE)
@@ -932,14 +895,6 @@ UInt32 AirportMarvell::outputPacket(mbuf_t m, void *param)
         return kIOReturnOutputDropped;
     }
     (*ifp->if_start)(ifp);
-    /* TX-DIAG 2026-10-29 */
-    {
-        static int rseen;
-        if (rseen < 8) {
-            rseen++;
-            XYLog("outputPacket: ret=0x%x\n", ret);
-        }
-    }
     return ret;
 }
 

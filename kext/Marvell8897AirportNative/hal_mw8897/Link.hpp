@@ -1,3 +1,5 @@
+// Linux mwifiex (cfp.c, fw.h): Copyright 2011-2020 NXP
+// macOS port and integration copyright (c) 2026 Xiufeng-dev
 #pragma once
 
 // 88W8897, 11ac format (fw.h:698,1321). Keep raw values for diagnostics.

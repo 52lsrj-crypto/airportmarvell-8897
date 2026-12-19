@@ -1,3 +1,4 @@
+// Reused from kext/Marvell8897/WpaHandshake.cpp.
 /*
  * WpaHandshake.cpp - WPA2-PSK handshake helpers (part 1: key derivation).
  *
@@ -9,14 +10,13 @@
  */
 
 #include <IOKit/IOLib.h>
-#include <stdint.h>
+#include "Wpa.hpp"
 
 extern "C" {
-void wpaHmacSha1(const uint8_t *key, uint32_t klen,
-                 const uint8_t *data, uint32_t dlen, uint8_t out[20]);
-void wpaAes128Encrypt(const uint8_t key[16], const uint8_t in[16], uint8_t out[16]);
-void wpaAes128Decrypt(const uint8_t key[16], const uint8_t in[16], uint8_t out[16]);
-void wpaAesCmac(const uint8_t key[16], const uint8_t *data, uint32_t len, uint8_t out[16]);
+
+
+
+
 
 /*
  * PMK = PBKDF2-HMAC-SHA1(passphrase, SSID, 4096, 32)  (IEEE 802.11i / RFC 2898)

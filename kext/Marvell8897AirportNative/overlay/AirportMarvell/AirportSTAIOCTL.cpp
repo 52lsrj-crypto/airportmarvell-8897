@@ -5,6 +5,7 @@
 //  Created by qcwap on 2020/9/4.
 //  Copyright © 2020 钟先耀. All rights reserved.
 //
+// Marvell station IOCTL adaptations copyright (c) 2026 Xiufeng-dev
 
 #include "AirportMarvell.hpp"
 #include <sys/_netstat.h>

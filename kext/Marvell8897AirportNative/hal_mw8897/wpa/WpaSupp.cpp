@@ -1,3 +1,5 @@
+// Based on kext/Marvell8897/WpaSupp.cpp.
+// Group key handshake additions copyright (c) 2026 Xiufeng-dev
 /*
  * WpaSupp.cpp - WPA2-PSK 4-way handshake frame handling (part 2).
  *
@@ -13,15 +15,10 @@
  */
 
 #include <IOKit/IOLib.h>
-#include <stdint.h>
+#include "Wpa.hpp"
 
 extern "C" {
-void wpaHmacSha1(const uint8_t *key, uint32_t klen,
-                 const uint8_t *data, uint32_t dlen, uint8_t out[20]);
-void wpaDerivePtk(const uint8_t pmk[32],
-                  const uint8_t aa[6], const uint8_t spa[6],
-                  const uint8_t anonce[32], const uint8_t snonce[32],
-                  uint8_t ptk[64]);
+
 int  wpaAesUnwrap(const uint8_t kek[16], const uint8_t *in, uint32_t inLen, uint8_t *out);
 
 /* EAPOL-Key header layout (offsets from start of EAPOL frame) */
@@ -43,27 +40,14 @@ int  wpaAesUnwrap(const uint8_t kek[16], const uint8_t *in, uint32_t inLen, uint
 #define EAPOL_TYPE_KEY        3
 #define EAPOL_DESC_RSN        2
 
-#define KEYINFO_VERSION_MASK  0x0007
-#define KEYINFO_PAIRWISE      0x0008
-#define KEYINFO_INSTALL       0x0040
-#define KEYINFO_ACK           0x0080
-#define KEYINFO_MIC           0x0100
-#define KEYINFO_SECURE        0x0200
-#define KEYINFO_ENCRYPTED     0x1000
-
-static int gBeParse = 0;   /* field order used when reading AP frames */
-static int gBeWrite = 0;   /* field order used when building our frames */
-void wpaSetEapolBigEndian(int be) { gBeParse = be; gBeWrite = be; }
-void wpaSetEapolEndian(int parseBE, int writeBE) { gBeParse = parseBE; gBeWrite = writeBE; }
 static uint16_t get16(const uint8_t *p)
 {
-    return gBeParse ? (uint16_t)((p[0] << 8) | p[1])
-                    : (uint16_t)(p[0] | (p[1] << 8));
+    return (uint16_t)((p[0] << 8) | p[1]);
 }
 static void put16(uint8_t *p, uint16_t v)
 {
-    if (gBeWrite) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; }
-    else          { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+    p[0] = (uint8_t)(v >> 8);
+    p[1] = (uint8_t)v;
 }
 
 static bool eapolKeyValid(const uint8_t *f, uint32_t len)
@@ -225,22 +209,6 @@ int wpaBuildMsg4(const uint8_t *msg3, uint32_t msg3Len, const uint8_t ptk[64],
     return (int)len;
 }
 
-/*
- * Group key handshake (GTK rekey). 2026-11-11.
- *
- * A GTK rekey arrives as an EAPOL-Key with Key Type = 0 (group), ACK set and
- * MIC clear - i.e. exactly the shape the pairwise "msg1" test matches. That is
- * how this driver used to answer it: it read a bogus ANonce out of the key-data
- * area, derived a fresh PTK from it, and sent a msg2 whose MIC the AP could not
- * accept. The AP retried, gave up, and the station kept the old GTK while the
- * AP had already switched to the new one: every broadcast/multicast frame
- * (ARP, DHCP, mDNS) stops arriving while unicast keeps working. It never showed
- * up in a capture because no tested hotspot rekeyed inside a session.
- *
- * The group handshake is two messages: the AP's msg1 carries the new GTK
- * wrapped with the KEK, the station answers with a msg2 that carries only a
- * MIC, and then installs the GTK under the index the AP named.
- */
 int wpaParseGroupMsg1(const uint8_t *msg1, uint32_t msg1Len, const uint8_t ptk[64],
                       uint8_t *gtk, uint32_t *gtkLen, uint8_t *keyIdx)
 {

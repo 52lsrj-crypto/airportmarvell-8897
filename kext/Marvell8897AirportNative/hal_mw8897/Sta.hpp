@@ -1,3 +1,5 @@
+// Linux mwifiex (fw.h, main.h, wmm.c): Copyright 2011-2020 NXP
+// macOS port and integration copyright (c) 2026 Xiufeng-dev
 #pragma once
 // Marvell 88W8897 infrastructure STA, adapted from Linux mwifiex
 // 14f0bcf3021b. Units and ownership follow fw.h, main.h and wmm.c.

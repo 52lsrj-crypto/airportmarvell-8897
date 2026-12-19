@@ -1,3 +1,5 @@
+// Linux mwifiex (cmdevt.c, main.h): Copyright 2011-2020 NXP
+// macOS port and integration copyright (c) 2026 Xiufeng-dev
 #pragma once
 
 /*

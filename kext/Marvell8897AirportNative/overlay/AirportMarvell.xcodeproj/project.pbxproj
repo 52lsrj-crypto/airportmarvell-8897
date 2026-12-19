@@ -5,6 +5,50 @@
 	};
 	objectVersion = 48;
 	objects = {
+F1AEC3DE3EB0157EF321BBFE = {isa = PBXFileReference; path = "include/HAL/pcie.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+F656EE43F8D9092454B9730A = {isa = PBXBuildFile; fileRef = F1AEC3DE3EB0157EF321BBFE; };
+8F7D68C31C644B6D9AE76509 = {isa = PBXFileReference; path = "include/HAL/cmdevt.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+79AE7EB7F4B78105BE115602 = {isa = PBXBuildFile; fileRef = 8F7D68C31C644B6D9AE76509; };
+67277C7435B858CC25150BC5 = {isa = PBXFileReference; path = "include/HAL/debug.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+296EEE8689739E26A1A3B6C9 = {isa = PBXBuildFile; fileRef = 67277C7435B858CC25150BC5; };
+3508A941714AE7C7F6E2DBE0 = {isa = PBXFileReference; path = "include/HAL/sta_event.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+F88A8AACCFB36E17B8AB6307 = {isa = PBXBuildFile; fileRef = 3508A941714AE7C7F6E2DBE0; };
+FE7280919BE251005918C0A0 = {isa = PBXFileReference; path = "include/HAL/11n.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+429177C874214F6DB42BF74F = {isa = PBXBuildFile; fileRef = FE7280919BE251005918C0A0; };
+C0FC09EA67852FA312857F67 = {isa = PBXFileReference; path = "include/HAL/recovery.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+9A364F3C9B58ED1DF53562B3 = {isa = PBXBuildFile; fileRef = C0FC09EA67852FA312857F67; };
+D428CCBF342753A64227F7F1 = {isa = PBXFileReference; path = "include/HAL/11n_rxreorder.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+21807B59C925A547942F413B = {isa = PBXBuildFile; fileRef = D428CCBF342753A64227F7F1; };
+FE1812DEA5A4AD95A0FA00E5 = {isa = PBXFileReference; path = "include/HAL/sta_rx.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+926C3ED3C7AB1F9FC45AB23E = {isa = PBXBuildFile; fileRef = FE1812DEA5A4AD95A0FA00E5; };
+527DEBAB8C659927D60AC23D = {isa = PBXFileReference; path = "include/HAL/join.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+DD42459C97023761596490B8 = {isa = PBXBuildFile; fileRef = 527DEBAB8C659927D60AC23D; };
+36A5D0A32656387294D1ACFC = {isa = PBXFileReference; path = "include/HAL/scan.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+2454E8A92F696764A2BECCD6 = {isa = PBXBuildFile; fileRef = 36A5D0A32656387294D1ACFC; };
+C07F7F46D00EAF8AC10F40C4 = {isa = PBXFileReference; path = "include/HAL/link.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+A5E6D5E3CC733C1FA94CD90C = {isa = PBXBuildFile; fileRef = C07F7F46D00EAF8AC10F40C4; };
+0194CFDC08A5AAA39F07DF06 = {isa = PBXFileReference; path = "include/HAL/pci_pm.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+104A9D3697268D8B154B8F57 = {isa = PBXBuildFile; fileRef = 0194CFDC08A5AAA39F07DF06; };
+93899E348F8C5114F27F8C7E = {isa = PBXFileReference; path = "include/HAL/wmm.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+6345064B1E9747BE4B3E5F9F = {isa = PBXBuildFile; fileRef = 93899E348F8C5114F27F8C7E; };
+9298E466683ED9367BFAFBD9 = {isa = PBXFileReference; path = "include/HAL/init.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+C82451EE00B4F384A6753CFB = {isa = PBXBuildFile; fileRef = 9298E466683ED9367BFAFBD9; };
+EAC714B0BCEE1C58781E711C = {isa = PBXFileReference; path = "include/HAL/main.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+F3C95CAD7FE3003FF03D7200 = {isa = PBXBuildFile; fileRef = EAC714B0BCEE1C58781E711C; };
+34B70A61E6E5A1255D21FA59 = {isa = PBXFileReference; path = "include/HAL/sta_tx.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+C04CC4E53C4BADC2313E0105 = {isa = PBXBuildFile; fileRef = 34B70A61E6E5A1255D21FA59; };
+DDBF0FDC0430CE9721FAE890 = {isa = PBXFileReference; path = "include/HAL/config.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+97A0DBE844207A69EB9F9D1B = {isa = PBXBuildFile; fileRef = DDBF0FDC0430CE9721FAE890; };
+6A34700E74042FB4ADB6CDD5 = {isa = PBXFileReference; path = "include/HAL/pm.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+BC69D8E6A354FC0C0EB6CC57 = {isa = PBXBuildFile; fileRef = 6A34700E74042FB4ADB6CDD5; };
+E6EF257C9F79EFCD0670DDAB = {isa = PBXFileReference; path = "include/HAL/wpa/WpaCrypto.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+67D23FA3DFD19BFDBB084F09 = {isa = PBXBuildFile; fileRef = E6EF257C9F79EFCD0670DDAB; };
+9A0BE6F4E5832B386B9D4A1A = {isa = PBXFileReference; path = "include/HAL/wpa/WpaHandshake.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+1E8C50B9564D9A009F8863E7 = {isa = PBXBuildFile; fileRef = 9A0BE6F4E5832B386B9D4A1A; };
+8798EB7A00E7D35E3CFB98AB = {isa = PBXFileReference; path = "include/HAL/wpa/WpaSupp.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+20BB0A4DECF011BBAEB9E795 = {isa = PBXBuildFile; fileRef = 8798EB7A00E7D35E3CFB98AB; };
+BA8024A4AAA6839AE0F83529 = {isa = PBXFileReference; path = "include/HAL/wpa/WpaNative.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
+C65B9DDD31285D61ABF4EA42 = {isa = PBXBuildFile; fileRef = BA8024A4AAA6839AE0F83529; };
 
 51D5266470CDDE54A1FAD5D8 = {isa = PBXFileReference; path = "include/HAL/FwImage.cpp"; sourceTree = SOURCE_ROOT; lastKnownFileType = sourcecode.cpp.cpp; };
 811506C29BF020645D5E82DB = {isa = PBXBuildFile; fileRef = 51D5266470CDDE54A1FAD5D8; };
@@ -366,6 +410,28 @@ CC6AEE2B1D4F3535A02B2B6F = {isa = PBXBuildFile; fileRef = 22B74196BF1EF3974398C8
 			productType = "com.apple.product-type.kernel-extension";
 		};
 F897ECCA266EFF93005EE8F7 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
+F656EE43F8D9092454B9730A,
+79AE7EB7F4B78105BE115602,
+296EEE8689739E26A1A3B6C9,
+F88A8AACCFB36E17B8AB6307,
+429177C874214F6DB42BF74F,
+9A364F3C9B58ED1DF53562B3,
+21807B59C925A547942F413B,
+926C3ED3C7AB1F9FC45AB23E,
+DD42459C97023761596490B8,
+2454E8A92F696764A2BECCD6,
+A5E6D5E3CC733C1FA94CD90C,
+104A9D3697268D8B154B8F57,
+6345064B1E9747BE4B3E5F9F,
+C82451EE00B4F384A6753CFB,
+F3C95CAD7FE3003FF03D7200,
+C04CC4E53C4BADC2313E0105,
+97A0DBE844207A69EB9F9D1B,
+BC69D8E6A354FC0C0EB6CC57,
+67D23FA3DFD19BFDBB084F09,
+1E8C50B9564D9A009F8863E7,
+20BB0A4DECF011BBAEB9E795,
+C65B9DDD31285D61ABF4EA42,
 811506C29BF020645D5E82DB,
 5B945DEA50801D877A324916,
 0EBE6CEBBCCA42198237A2FF,
@@ -422,6 +488,28 @@ DEF9FA04084A6DA020C4D0A2,
 CC6AEE2B1D4F3535A02B2B6F,
 ); runOnlyForDeploymentPostprocessing = 0; };
 A00000000000000000000001 = {isa = PBXGroup; sourceTree = "<group>"; children = (
+F1AEC3DE3EB0157EF321BBFE,
+8F7D68C31C644B6D9AE76509,
+67277C7435B858CC25150BC5,
+3508A941714AE7C7F6E2DBE0,
+FE7280919BE251005918C0A0,
+C0FC09EA67852FA312857F67,
+D428CCBF342753A64227F7F1,
+FE1812DEA5A4AD95A0FA00E5,
+527DEBAB8C659927D60AC23D,
+36A5D0A32656387294D1ACFC,
+C07F7F46D00EAF8AC10F40C4,
+0194CFDC08A5AAA39F07DF06,
+93899E348F8C5114F27F8C7E,
+9298E466683ED9367BFAFBD9,
+EAC714B0BCEE1C58781E711C,
+34B70A61E6E5A1255D21FA59,
+DDBF0FDC0430CE9721FAE890,
+6A34700E74042FB4ADB6CDD5,
+E6EF257C9F79EFCD0670DDAB,
+9A0BE6F4E5832B386B9D4A1A,
+8798EB7A00E7D35E3CFB98AB,
+BA8024A4AAA6839AE0F83529,
 51D5266470CDDE54A1FAD5D8,
 5A0C3F4FD9917EB872675A87,
 6854C84BEF95EC2D71143DAA,
