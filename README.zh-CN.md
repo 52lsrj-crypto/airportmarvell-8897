@@ -81,6 +81,7 @@ bash scripts/build.sh ~/p4-itlwm
 
 - [OpenIntelWireless/itlwm v2.2.0](https://github.com/OpenIntelWireless/itlwm/tree/v2.2.0) · IO80211Controller / itl80211
 - [Linux mwifiex](https://github.com/torvalds/linux/tree/master/drivers/net/wireless/marvell/mwifiex) · 固件协议与数据路径参考
+- [Ersiter/Eric-AirportItlwm](https://github.com/Ersiter/Eric-AirportItlwm) · Eric Chan (Ersiter) · macOS 接口指导与开发方向
 
 ## 许可
 
