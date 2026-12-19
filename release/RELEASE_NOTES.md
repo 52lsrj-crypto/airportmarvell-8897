@@ -43,6 +43,7 @@ WPA3-SAE, mandatory PMF, TKIP group keys and AWDL are unsupported.
 - [OpenIntelWireless/itlwm](https://github.com/OpenIntelWireless/itlwm/tree/v2.2.0) provides the native Wi-Fi integration.
 - [Linux mwifiex](https://github.com/torvalds/linux/tree/master/drivers/net/wireless/marvell/mwifiex) provides the hardware reference.
 - [Eric-AirportItlwm](https://github.com/Ersiter/Eric-AirportItlwm) inspired the build identifier and release layout.
+- Thanks to Eric Chan ([Ersiter](https://github.com/Ersiter)) for macOS interface guidance and development direction.
 
 ## Install and feedback
 

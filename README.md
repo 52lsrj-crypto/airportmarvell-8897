@@ -79,7 +79,10 @@ One related project, [samjay22/MarvellW8897](https://github.com/samjay22/Marvell
 
 - [OpenIntelWireless/itlwm v2.2.0](https://github.com/OpenIntelWireless/itlwm/tree/v2.2.0) · IO80211Controller / itl80211
 - [Linux mwifiex](https://github.com/torvalds/linux/tree/master/drivers/net/wireless/marvell/mwifiex) · Firmware protocol and data path
-- [Ersiter/Eric-AirportItlwm](https://github.com/Ersiter/Eric-AirportItlwm) · Eric Chan (Ersiter) · macOS interface guidance and development direction
+
+## Acknowledgements
+
+- Eric Chan ([Ersiter](https://github.com/Ersiter), [Eric-AirportItlwm](https://github.com/Ersiter/Eric-AirportItlwm)) · macOS interface guidance and development direction
 
 ## License
 
