@@ -7,11 +7,11 @@
 - Add the V2 front end for macOS 14, 15 and 26: `AirportMarvellV2`, `AirportMarvellSkywalkInterface`, `AirportMarvellEthernetInterface` and `IOPCIEDeviceWrapper`, taken from the laobamac itlwm fork with the Intel HAL replaced by `hal_mw8897`. macOS 15.2 and 26 add `WCL/` and the `ItlDma` arena under `AIRPORT_WCL` and `AIRPORT_VTD`.
 - Provide the four HAL callbacks and defer interface publication to the firmware worker on the V2 front end, as the legacy front end already did.
 - Accept hexadecimal immediates and `testb` guard reads in the layout gate; the Xcode 26 objdump output no longer matches the old decimal `cmpb` pattern.
-- Compare overrides by demangled signature in `tools/verify_vtable_legacy.py`. `IO80211Controller` does not redeclare everything it inherits, so requiring the base class name reported false mismatches.
-- Check the V2 front end and the Skywalk Info.plist in `tools/preflight_static.py`.
-- Read a class vtable out of a macOS kernel collection with `tools/kc_vtable.py`, and compare the Tahoe build against the shipping macOS 26 image and against the upstream Tahoe build slot by slot.
+- Compare overrides by demangled signature. `IO80211Controller` does not redeclare everything it inherits, so requiring the base class name reported false mismatches.
+- Check the V2 front end and the Skywalk Info.plist in the static pre-flight gate.
+- Read a class vtable out of a macOS kernel collection and compare the Tahoe build against the shipping macOS 26 image and against the upstream Tahoe build slot by slot.
 
-Only the macOS 12 build has run on hardware. The 13, 14 and 15 builds passed build, layout, symbol and package checks; see the [release notes](release/RELEASE_NOTES.md).
+Only the macOS 12 build has run on hardware. The 13, 14, 15 and 26 builds passed build, layout, symbol and package checks; the 26 build was also compared slot by slot against the shipping macOS 26 kernel collection. See the [release notes](release/RELEASE_NOTES.md).
 
 ## Unreleased
 

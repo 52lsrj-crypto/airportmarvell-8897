@@ -17,10 +17,11 @@ WPA2-Enterprise use CCMP. For enterprise networks, verify the server name
 and trusted CA with your administrator. WPA3-SAE, mandatory PMF, TKIP
 group keys and AWDL are unsupported.
 
-The V1.1.0 release adds per-system builds for macOS 12, 13, 14.0, 14.4 and
-15.2+. Install only the build that matches the Darwin range printed above;
-the 14 and 15 builds use the IO80211Family and IOSkywalkFamily stack instead
-of IO80211FamilyLegacy and are not interchangeable with the 12 and 13 ones.
+The V1.1.0 release adds per-system builds for macOS 12, 13, 14.0, 14.4, 15.2+
+and 26. Install only the build that matches the Darwin range printed above;
+the 14, 15 and 26 builds use the IO80211Family and IOSkywalkFamily stack
+instead of IO80211FamilyLegacy and are not interchangeable with the 12 and 13
+ones.
 
 The V1.0.0 release improves network switching, Block Ack recovery and
 scanning during transfers. On a Surface Pro 4 running Monterey 12.7.6,
@@ -29,7 +30,9 @@ network to a saved enterprise network. DHCP and five HTTPS requests over
 Wi-Fi succeeded. The enterprise gateway did not reply to ping.
 
 Only the macOS 12 build has been run on hardware. The 13, 14 and 15 builds
-passed build, layout, symbol and package checks only.
+passed build, layout, symbol and package checks only. The 26 build passed the
+same checks and was also compared slot by slot against the shipping macOS 26
+kernel collection.
 
 Feedback
 Report your model, macOS build, driver version and reproduction steps at
