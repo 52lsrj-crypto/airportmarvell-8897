@@ -1,3 +1,5 @@
 # Keep the downloadable package as a GitHub Release asset, not in Git history.
 release/*.zip
 /kext/Marvell8897/FwImage.cpp
+kext/.DS_Store
+.DS_Store
