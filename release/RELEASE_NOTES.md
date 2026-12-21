@@ -1,6 +1,6 @@
 # V1.1.0 · AirportMarvell for macOS 12–26
 
-V1.1.0 ships one driver per system range. Install only the build that matches the Darwin range; the macOS 14 and 15 builds use the `IO80211Family` and `IOSkywalkFamily` stack instead of `IO80211FamilyLegacy` and are not interchangeable with the 12 and 13 ones.
+V1.1.0 ships one driver per system range. Install only the build that matches the Darwin range; the macOS 14, 15 and 26 builds use the `IO80211Family` and `IOSkywalkFamily` stack instead of `IO80211FamilyLegacy` and are not interchangeable with the 12 and 13 ones.
 
 ## Download
 
