@@ -19,6 +19,8 @@ note = {
     "AirportMarvell-Sonoma14.4": "IO80211Family 1.5.0 with IOSkywalkFamily, V2 front end.",
     "AirportMarvell-Sequoia": "IO80211Family 1.5.0 with IOSkywalkFamily, WCL front end and "
                               "the ItlDma arena; the driver refuses to start below Darwin 24.2.",
+    "AirportMarvell-Tahoe": "IO80211Family 1.5.0 with IOSkywalkFamily, WCL front end and "
+                            "the ItlDma arena, against the macOS 26 ABI headers.",
 }[target]
 text = text.replace("Protocol and changes\n",
                     "Protocol and changes\n%s\n" % note, 1)

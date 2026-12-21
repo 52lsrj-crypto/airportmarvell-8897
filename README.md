@@ -2,7 +2,7 @@
 
 <h1 align="center">AirportMarvell</h1>
 <p align="center"><b>Use the Marvell AVASTAR 88W8897 from the native macOS Wi-Fi menu.</b><br>
-Surface Pro 4 · macOS 12–15 · x86_64</p>
+Surface Pro 4 · macOS 12–26 · x86_64</p>
 
 <p align="center">
   <a href="release/RELEASE_NOTES.md"><img src="https://img.shields.io/badge/version-V1.1.0-176ca3" alt="V1.1.0"></a>
@@ -14,7 +14,7 @@ Surface Pro 4 · macOS 12–15 · x86_64</p>
 
 ---
 
-[V1.1.0](release/RELEASE_NOTES.md) ships one build per system range: macOS 12, 13, 14.0, 14.4 and 15.2+. Install only the build that matches your Darwin range.
+[V1.1.0](release/RELEASE_NOTES.md) ships one build per system range: macOS 12, 13, 14.0, 14.4, 15.2 and 26. Install only the build that matches your Darwin range.
 
 | System | Darwin range | Status |
 |---|---|---|
@@ -23,6 +23,7 @@ Surface Pro 4 · macOS 12–15 · x86_64</p>
 | macOS 14.0–14.3 Sonoma | 23.0.0–23.3.99 | Built and checked offline |
 | macOS 14.4+ Sonoma | 23.4.0–23.99.99 | Built and checked offline |
 | macOS 15.2+ Sequoia | 24.2.0–24.99.99 | Built and checked offline |
+| macOS 26 Tahoe | 25.0.0–25.99.99 | Built, and checked against the shipping macOS 26 kernel collection |
 
 ## Tested on Surface Pro 4
 
@@ -66,7 +67,7 @@ AWDL, AirDrop and Handoff are unsupported.
 
 ## Build
 
-Use Xcode 26.6, [itlwm v2.2.0 for macOS 12 and 13, laobamac/itlwm for macOS 14 and 15, and MacKernelSDK](BUILD_INFO.md). `AM_TARGET` selects the build. The script builds in a fresh directory and verifies the HAL layout and ZIP. Xcode 14.2 still reproduces V1.0.0 from its tag.
+Use Xcode 26.6, [itlwm v2.2.0 for macOS 12 and 13, laobamac/itlwm for macOS 14, 15 and 26, and MacKernelSDK](BUILD_INFO.md). `AM_TARGET` selects the build. The script builds in a fresh directory and verifies the HAL layout and ZIP. Xcode 14.2 still reproduces V1.0.0 from its tag.
 
 ```sh
 bash scripts/build.sh ~/p4-itlwm

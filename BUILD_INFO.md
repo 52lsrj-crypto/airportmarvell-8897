@@ -1,10 +1,10 @@
 # Building
 
-## V1.1.0 · macOS 12–15
+## V1.1.0 · macOS 12–26
 
 Use macOS with Xcode 26.6 (macOS 26.5 SDK) and Python 3. Start from a clean checkout of the Marvell source.
 
-macOS 12 and 13 build against itlwm v2.2.0. macOS 14 and 15 build against the laobamac fork, which carries the V2/Skywalk front end, the WCL layer and the per-system ABI headers. Both use the same MacKernelSDK commit.
+macOS 12 and 13 build against itlwm v2.2.0. macOS 14, 15 and 26 build against the laobamac fork, which carries the V2/Skywalk front end, the WCL layer and the per-system ABI headers. Both use the same MacKernelSDK commit.
 
 ```sh
 git clone --depth 1 --filter=blob:none --sparse --branch v2.2.0 https://github.com/OpenIntelWireless/itlwm ~/p4-itlwm
@@ -20,6 +20,7 @@ AM_TARGET=AirportMarvell-Ventura     bash scripts/build.sh ~/p4-itlwm
 AM_TARGET=AirportMarvell-Sonoma14.0  bash scripts/build.sh ~/p4-itlwm-v2
 AM_TARGET=AirportMarvell-Sonoma14.4  bash scripts/build.sh ~/p4-itlwm-v2
 AM_TARGET=AirportMarvell-Sequoia     bash scripts/build.sh ~/p4-itlwm-v2
+AM_TARGET=AirportMarvell-Tahoe       bash scripts/build.sh ~/p4-itlwm-v2
 ```
 
 `AM_TARGET` defaults to `AirportMarvell-Monterey`. Each run copies the shared HAL contract, network stack and Airport headers to a fresh temporary directory, applies the overlay, generates the firmware wrapper and builds that target for x86_64. It checks the HAL layout against the dSYM and verifies the archive before copying it to `release/`.
@@ -31,8 +32,9 @@ AM_TARGET=AirportMarvell-Sequoia     bash scripts/build.sh ~/p4-itlwm-v2
 | `AirportMarvell-Sonoma14.0` | 23.0.0–23.3.99 | `__MAC_14_0` | `IO80211FAMILY_V2` | `AirportMarvell-Sonoma-Info.plist` |
 | `AirportMarvell-Sonoma14.4` | 23.4.0–23.99.99 | `__MAC_14_4` | `IO80211FAMILY_V2` | `AirportMarvell-Sonoma-Info.plist` |
 | `AirportMarvell-Sequoia` | 24.2.0–24.99.99 | `__MAC_15_2` | `IO80211FAMILY_V2`, `AIRPORT_WCL`, `AIRPORT_VTD` | `AirportMarvell-Sequoia-Info.plist` |
+| `AirportMarvell-Tahoe` | 25.0.0–25.99.99 | `__MAC_26_0` | `IO80211FAMILY_V2`, `AIRPORT_WCL`, `AIRPORT_VTD` | `AirportMarvell-Tahoe-Info.plist` |
 
-macOS 14 and 15 do not compile `AirportMarvell.cpp`, `AirportMarvellInterface.cpp`, `AirportSTAIOCTL.cpp`, `AirportVirtualIOCTL.cpp` or `AirportAWDL.cpp`; they compile the V2 units instead. `hal_mw8897/` is shared by every target and unchanged.
+macOS 14, 15 and 26 do not compile `AirportMarvell.cpp`, `AirportMarvellInterface.cpp`, `AirportSTAIOCTL.cpp`, `AirportVirtualIOCTL.cpp` or `AirportAWDL.cpp`; they compile the V2 units instead. `hal_mw8897/` is shared by every target and unchanged.
 
 ## Versioning
 

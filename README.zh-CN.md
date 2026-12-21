@@ -2,7 +2,7 @@
 
 <h1 align="center">AirportMarvell</h1>
 <p align="center"><b>通过 macOS 原生 Wi-Fi 菜单使用 Marvell AVASTAR 88W8897。</b><br>
-Surface Pro 4 · macOS 12–15 · x86_64</p>
+Surface Pro 4 · macOS 12–26 · x86_64</p>
 
 <p align="center">
   <a href="release/RELEASE_NOTES.md"><img src="https://img.shields.io/badge/version-V1.1.0-176ca3" alt="V1.1.0"></a>
@@ -14,7 +14,7 @@ Surface Pro 4 · macOS 12–15 · x86_64</p>
 
 ---
 
-[V1.1.0](release/RELEASE_NOTES.md) 按系统区间分别提供构建：macOS 12、13、14.0、14.4 和 15.2+。只安装与你的 Darwin 区间对应的包。
+[V1.1.0](release/RELEASE_NOTES.md) 按系统区间分别提供构建：macOS 12、13、14.0、14.4、15.2 和 26。只安装与你的 Darwin 区间对应的包。
 
 | 系统 | Darwin 区间 | 状态 |
 |---|---|---|
@@ -23,6 +23,7 @@ Surface Pro 4 · macOS 12–15 · x86_64</p>
 | macOS 14.0–14.3 Sonoma | 23.0.0–23.3.99 | 仅构建与离线校验 |
 | macOS 14.4+ Sonoma | 23.4.0–23.99.99 | 仅构建与离线校验 |
 | macOS 15.2+ Sequoia | 24.2.0–24.99.99 | 仅构建与离线校验 |
+| macOS 26 Tahoe | 25.0.0–25.99.99 | 已构建，并按槽比对过 macOS 26 运行期内核集合 |
 
 ## Surface Pro 4 实测
 
@@ -66,7 +67,7 @@ V1.0.0 已通过 OpenCore 1.0.8 在 macOS Monterey 12.7.6 上启动。两个 WPA
 
 ## 编译
 
-准备 Xcode 26.6、[macOS 12/13 用 itlwm v2.2.0、macOS 14/15 用 laobamac/itlwm，以及 MacKernelSDK](BUILD_INFO.md)。用 `AM_TARGET` 选择构建目标。脚本会在新目录构建并验证 HAL 布局和压缩包。Xcode 14.2 仍可从 V1.0.0 标签复现该版本。
+准备 Xcode 26.6、[macOS 12/13 用 itlwm v2.2.0、macOS 14/15/26 用 laobamac/itlwm，以及 MacKernelSDK](BUILD_INFO.md)。用 `AM_TARGET` 选择构建目标。脚本会在新目录构建并验证 HAL 布局和压缩包。Xcode 14.2 仍可从 V1.0.0 标签复现该版本。
 
 ```sh
 bash scripts/build.sh ~/p4-itlwm

@@ -1,4 +1,4 @@
-# V1.1.0 · AirportMarvell for macOS 12–15
+# V1.1.0 · AirportMarvell for macOS 12–26
 
 V1.1.0 ships one driver per system range. Install only the build that matches the Darwin range; the macOS 14 and 15 builds use the `IO80211Family` and `IOSkywalkFamily` stack instead of `IO80211FamilyLegacy` and are not interchangeable with the 12 and 13 ones.
 
@@ -11,6 +11,7 @@ V1.1.0 ships one driver per system range. Install only the build that matches th
 | macOS 14.0–14.3 Sonoma · x86_64 | 23.0.0–23.3.99 | `AirportMarvell-88W8897-macOS14.0-Sonoma-20261221-V1.1.0-Release.zip` |
 | macOS 14.4+ Sonoma · x86_64 | 23.4.0–23.99.99 | `AirportMarvell-88W8897-macOS14.4-Sonoma-20261221-V1.1.0-Release.zip` |
 | macOS 15.2+ Sequoia · x86_64 | 24.2.0–24.99.99 | `AirportMarvell-88W8897-macOS15.2-Sequoia-20261221-V1.1.0-Release.zip` |
+| macOS 26 Tahoe · x86_64 | 25.0.0–25.99.99 | `AirportMarvell-88W8897-macOS26-Tahoe-20261221-V1.1.0-Release.zip` |
 
 [Source and build instructions](../BUILD_INFO.md) · [Changelog](../CHANGELOG.md)
 
@@ -20,8 +21,8 @@ AirportMarvell brings native macOS Wi-Fi to the PCIe Marvell AVASTAR 88W8897 (`1
 
 ## V1.1.0 changes
 
-- **Per-system builds** — Five targets replace the single Monterey one, each with its own sources phase, Info.plist and Darwin range.
-- **macOS 14 and 15 front end** — The V2 controller, Skywalk interface, BSD Ethernet interface and PCI wrapper come from the laobamac itlwm fork. macOS 15.2 adds the WCL layer and the DMA arena. The 88W8897 HAL is shared by every target and unchanged.
+- **Per-system builds** — Six targets replace the single Monterey one, each with its own sources phase, Info.plist and Darwin range.
+- **macOS 14, 15 and 26 front end** — The V2 controller, Skywalk interface, BSD Ethernet interface and PCI wrapper come from the laobamac itlwm fork. macOS 15.2 and 26 add the WCL layer and the DMA arena. The 88W8897 HAL is shared by every target and unchanged.
 - **Build toolchain** — Xcode 26.6 with the macOS 26.5 SDK. The Xcode 14.2 path for V1.0.0 is unchanged.
 - **OpenCore** — Add one `Kernel > Add` entry per build with non-overlapping `MinKernel` and `MaxKernel`, and a distinct `BundlePath` per build.
 
@@ -33,6 +34,7 @@ AirportMarvell brings native macOS Wi-Fi to the PCIe Marvell AVASTAR 88W8897 (`1
 | macOS 13 Ventura | Build, layout, symbol and package checks only. |
 | macOS 14.0 / 14.4 Sonoma | Build, layout, symbol and package checks only. |
 | macOS 15.2 Sequoia | Build, layout, symbol and package checks only. |
+| macOS 26 Tahoe | Build, layout, symbol and package checks, plus a slot-by-slot comparison against the shipping macOS 26 kernel collection: 48 controller and 205 Skywalk overrides bind to the same methods, and the three vtables match the upstream Tahoe build exactly. Not loaded on hardware. |
 
 ## On hardware so far
 
@@ -53,7 +55,7 @@ WPA3-SAE, mandatory PMF, TKIP group keys and AWDL are unsupported.
 ## Sources and credits
 
 - [OpenIntelWireless/itlwm](https://github.com/OpenIntelWireless/itlwm/tree/v2.2.0) provides the native Wi-Fi integration for macOS 12 and 13.
-- [laobamac/itlwm](https://github.com/laobamac/itlwm) provides the V2 front end, the WCL layer and the per-system ABI headers for macOS 14 and 15.
+- [laobamac/itlwm](https://github.com/laobamac/itlwm) provides the V2 front end, the WCL layer and the per-system ABI headers for macOS 14, 15 and 26.
 - [Linux mwifiex](https://github.com/torvalds/linux/tree/master/drivers/net/wireless/marvell/mwifiex) provides the hardware reference.
 - [Eric-AirportItlwm](https://github.com/Ersiter/Eric-AirportItlwm) inspired the build identifier and release layout.
 - Thanks to Eric Chan ([Ersiter](https://github.com/Ersiter)) for macOS interface guidance and development direction.

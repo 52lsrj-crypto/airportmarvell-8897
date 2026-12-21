@@ -1,8 +1,8 @@
 # Releases
 
-[**V1.1.0 · AirportMarvell · macOS 12–15**](RELEASE_NOTES.md) · [Changelog](../CHANGELOG.md)
+[**V1.1.0 · AirportMarvell · macOS 12–26**](RELEASE_NOTES.md) · [Changelog](../CHANGELOG.md)
 
-One build per system range: macOS 12, 13, 14.0, 14.4 and 15.2+. Only the macOS 12 range has run on hardware, through V1.0.0; the V1.1.0 Monterey build matches that binary slot for slot. The 13, 14 and 15 builds passed build, layout, symbol and package checks.
+One build per system range: macOS 12, 13, 14.0, 14.4, 15.2 and 26. Only the macOS 12 range has run on hardware, through V1.0.0; the V1.1.0 Monterey build matches that binary slot for slot. The 13, 14 and 15 builds passed build, layout, symbol and package checks.
 
 ## Earlier
 

@@ -12,6 +12,7 @@ case "$target" in
     AirportMarvell-Sonoma14.0) osdir=Sonoma14.0; tag=macOS14.0-Sonoma; profile=skywalk; osname="macOS Sonoma 14.0-14.3"; darwin="23.0.0-23.3.99" ;;
     AirportMarvell-Sonoma14.4) osdir=Sonoma14.4; tag=macOS14.4-Sonoma; profile=skywalk; osname="macOS Sonoma 14.4+"; darwin="23.4.0-23.99.99" ;;
     AirportMarvell-Sequoia) osdir=Sequoia; tag=macOS15.2-Sequoia; profile=skywalk; osname="macOS Sequoia 15.2+"; darwin="24.2.0-24.99.99" ;;
+    AirportMarvell-Tahoe) osdir=Tahoe; tag=macOS26-Tahoe; profile=skywalk; osname="macOS Tahoe 26"; darwin="25.0.0-25.99.99" ;;
     *) echo "Unknown AM_TARGET $target" >&2; exit 1 ;;
 esac
 test -d "$upstream/MacKernelSDK/Headers"
