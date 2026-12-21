@@ -17,10 +17,11 @@ import re
 import subprocess
 import sys
 
-BIN = ("build/Release/Monterey/"
-       "AirportMarvell.kext/Contents/MacOS/AirportMarvell")
-DW = ("build/Release/Monterey/"
-      "AirportMarvell.kext.dSYM/Contents/Resources/DWARF/AirportMarvell")
+OSDIR = sys.argv[1] if len(sys.argv) > 1 else "Monterey"
+BIN = ("build/Release/%s/"
+       "AirportMarvell.kext/Contents/MacOS/AirportMarvell" % OSDIR)
+DW = ("build/Release/%s/"
+      "AirportMarvell.kext.dSYM/Contents/Resources/DWARF/AirportMarvell" % OSDIR)
 
 CREATE = "__ZN11Marvell88976createEv"
 ATTACH = "__ZN11Marvell88976attachEP11IOPCIDevice"
@@ -70,19 +71,22 @@ def main():
     size = sizes[0]
 
     create_asm = disasm(syms[CREATE], syms[CREATE] + 0x120)
-    imms = re.findall(r"movl\t\$(\d+), %edi", create_asm)
+    # llvm-objdump prints immediates in hex, the Xcode 14 toolchain in decimal.
+    imms = re.findall(r"movl\t\$(0x[0-9a-f]+|\d+), %edi", create_asm)
     if not imms:
         print("FAIL: no argument load before operator new in create()")
         print(create_asm)
         return 1
-    alloc = int(imms[0])
+    alloc = int(imms[0], 0)
     print("operator new argument in create(): %d (0x%x)" % (alloc, alloc))
 
     attach_asm = disasm(syms[ATTACH], syms[ATTACH] + 0x120)
-    # Clang can keep 'this' in different callee-saved registers (MAIN37 uses r12).
+    # Clang can keep 'this' in different callee-saved registers (MAIN37 uses r12)
+    # and can test the guard byte with either 'cmpb $0' or 'testb $1'.
     m = re.search(r"movq\s+%rdi, (%r(?:1[2-5]|bx))\s*\n"
-                  r".*?cmpb\s+\$0, (\d+)\(\1\)", attach_asm, re.S)
-    off = int(m.group(2)) if m else -1
+                  r".*?(?:cmpb\s+\$0x?0|testb\s+\$0x1),\s*"
+                  r"(0x[0-9a-f]+|\d+)\(\1\)", attach_asm, re.S)
+    off = int(m.group(2), 0) if m else -1
     print("fSoftc.attached read in attach(): %s" % (("+%d" % off) if off >= 0 else
                                                     "not found in the first 0x120 bytes"))
 

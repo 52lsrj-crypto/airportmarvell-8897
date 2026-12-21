@@ -2,10 +2,10 @@
 
 <h1 align="center">AirportMarvell</h1>
 <p align="center"><b>通过 macOS 原生 Wi-Fi 菜单使用 Marvell AVASTAR 88W8897。</b><br>
-Surface Pro 4 · macOS Monterey 12.7.6 · x86_64</p>
+Surface Pro 4 · macOS 12–15 · x86_64</p>
 
 <p align="center">
-  <a href="release/RELEASE_NOTES.md"><img src="https://img.shields.io/badge/version-V1.0.0-176ca3" alt="V1.0.0"></a>
+  <a href="release/RELEASE_NOTES.md"><img src="https://img.shields.io/badge/version-V1.1.0-176ca3" alt="V1.1.0"></a>
   <img src="https://img.shields.io/badge/PCIe-11ab%3A2b38-146c66" alt="PCIe 11ab:2b38">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--2.0--only-43536a" alt="GPL-2.0-only"></a>
 </p>
@@ -14,11 +14,19 @@ Surface Pro 4 · macOS Monterey 12.7.6 · x86_64</p>
 
 ---
 
-[V1.0.0](release/RELEASE_NOTES.md) 修复了从 WPA2 个人网切换到已保存企业网时的连接问题，改进了 Block Ack 会话结束后的恢复逻辑。传输期间打开 Wi-Fi 菜单，可直接查看缓存的网络列表。
+[V1.1.0](release/RELEASE_NOTES.md) 按系统区间分别提供构建：macOS 12、13、14.0、14.4 和 15.2+。只安装与你的 Darwin 区间对应的包。
+
+| 系统 | Darwin 区间 | 状态 |
+|---|---|---|
+| macOS 12 Monterey | 21.0.0–21.99.99 | V1.0.0 已在 Surface Pro 4 实测；V1.1.0 与其逐槽一致 |
+| macOS 13 Ventura | 22.0.0–22.99.99 | 仅构建与离线校验 |
+| macOS 14.0–14.3 Sonoma | 23.0.0–23.3.99 | 仅构建与离线校验 |
+| macOS 14.4+ Sonoma | 23.4.0–23.99.99 | 仅构建与离线校验 |
+| macOS 15.2+ Sequoia | 24.2.0–24.99.99 | 仅构建与离线校验 |
 
 ## Surface Pro 4 实测
 
-本次发行包已通过 OpenCore 1.0.8 在 macOS Monterey 12.7.6 上启动。两个 WPA2 网络均使用 CCMP。
+V1.0.0 已通过 OpenCore 1.0.8 在 macOS Monterey 12.7.6 上启动。两个 WPA2 网络均使用 CCMP。
 
 | 测试 | 结果 |
 |---|---|
@@ -42,9 +50,11 @@ Surface Pro 4 · macOS Monterey 12.7.6 · x86_64</p>
 
 独立驱动标识为 `com.xiufeng-dev.AirportMarvell`，只匹配 `11ab:2b38`。从旧 Marvell 移植版升级时，替换它的 `AirportItlwm.kext` 启动项和可执行路径。请保留真正用于 Intel 网卡的独立驱动。早期构建与两个 Intel v2.2.0 驱动分别通过了两种注入顺序的离线预链接检查，双卡运行尚未验证。
 
-1. 解压[发行说明](release/RELEASE_NOTES.md)中列出的 Monterey 压缩包，备份可启动 EFI，保留恢复网络。按旧包回滚说明移除 AuxKC 安装。
-2. 将 `AirportMarvell.kext` 放入 `EFI/OC/Kexts`，在 **Kernel → Add** 仅启用一份，填写 `Contents/MacOS/AirportMarvell` 和 `Contents/Info.plist`，停用冲突驱动。
+1. 解压[发行说明](release/RELEASE_NOTES.md)中对应你系统的压缩包，备份可启动 EFI，保留恢复网络。按旧包回滚说明移除 AuxKC 安装。
+2. 将 `AirportMarvell.kext` 放入 `EFI/OC/Kexts`，在 **Kernel → Add** 仅启用一份，填写 `Contents/MacOS/AirportMarvell`、`Contents/Info.plist` 和包内 `README.txt` 标明的 `MinKernel` / `MaxKernel` 区间，停用冲突驱动。
 3. 用同版 `ocvalidate` 验证后重启。若启动失败，从备用 EFI 启动并还原驱动和配置。
+
+每条启动项只保留一个包。14 和 15 档依赖 `IO80211Family` 与 `IOSkywalkFamily`，12 和 13 档依赖 `IO80211FamilyLegacy`，同一系统混用无法加载。
 
 ## 接续互通
 
@@ -56,7 +66,7 @@ Surface Pro 4 · macOS Monterey 12.7.6 · x86_64</p>
 
 ## 编译
 
-准备 Xcode 14.2 和[含 MacKernelSDK 的 itlwm v2.2.0](BUILD_INFO.md)。脚本会在新目录构建并验证 HAL 布局和压缩包。
+准备 Xcode 26.6、[macOS 12/13 用 itlwm v2.2.0、macOS 14/15 用 laobamac/itlwm，以及 MacKernelSDK](BUILD_INFO.md)。用 `AM_TARGET` 选择构建目标。脚本会在新目录构建并验证 HAL 布局和压缩包。Xcode 14.2 仍可从 V1.0.0 标签复现该版本。
 
 ```sh
 bash scripts/build.sh ~/p4-itlwm

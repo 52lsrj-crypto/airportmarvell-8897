@@ -1,5 +1,11 @@
 # Releases
 
+[**V1.1.0 · AirportMarvell · macOS 12–15**](RELEASE_NOTES.md) · [Changelog](../CHANGELOG.md)
+
+One build per system range: macOS 12, 13, 14.0, 14.4 and 15.2+. Only the macOS 12 range has run on hardware, through V1.0.0; the V1.1.0 Monterey build matches that binary slot for slot. The 13, 14 and 15 builds passed build, layout, symbol and package checks.
+
+## Earlier
+
 [**V1.0.0 · AirportMarvell · Monterey · WPA2-Enterprise**](RELEASE_NOTES.md) · [Changelog](../CHANGELOG.md)
 
 The Monterey build booted on a Surface Pro 4. Switching to a saved WPA2-Enterprise network restored HTTPS connectivity. Gateway ping remained unanswered. Six concurrent downloads ran for 60 seconds without triggering TX BA protection.

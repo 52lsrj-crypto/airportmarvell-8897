@@ -2,10 +2,10 @@
 
 <h1 align="center">AirportMarvell</h1>
 <p align="center"><b>Use the Marvell AVASTAR 88W8897 from the native macOS Wi-Fi menu.</b><br>
-Surface Pro 4 · macOS Monterey 12.7.6 · x86_64</p>
+Surface Pro 4 · macOS 12–15 · x86_64</p>
 
 <p align="center">
-  <a href="release/RELEASE_NOTES.md"><img src="https://img.shields.io/badge/version-V1.0.0-176ca3" alt="V1.0.0"></a>
+  <a href="release/RELEASE_NOTES.md"><img src="https://img.shields.io/badge/version-V1.1.0-176ca3" alt="V1.1.0"></a>
   <img src="https://img.shields.io/badge/PCIe-11ab%3A2b38-146c66" alt="PCIe 11ab:2b38">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--2.0--only-43536a" alt="GPL-2.0-only"></a>
 </p>
@@ -14,11 +14,19 @@ Surface Pro 4 · macOS Monterey 12.7.6 · x86_64</p>
 
 ---
 
-[V1.0.0](release/RELEASE_NOTES.md) fixes switching from WPA2-Personal to a saved WPA2-Enterprise network. It also keeps the Wi-Fi menu responsive during transfers and improves recovery when a Block Ack session ends.
+[V1.1.0](release/RELEASE_NOTES.md) ships one build per system range: macOS 12, 13, 14.0, 14.4 and 15.2+. Install only the build that matches your Darwin range.
+
+| System | Darwin range | Status |
+|---|---|---|
+| macOS 12 Monterey | 21.0.0–21.99.99 | Tested on a Surface Pro 4 with V1.0.0; V1.1.0 matches it slot for slot |
+| macOS 13 Ventura | 22.0.0–22.99.99 | Built and checked offline |
+| macOS 14.0–14.3 Sonoma | 23.0.0–23.3.99 | Built and checked offline |
+| macOS 14.4+ Sonoma | 23.4.0–23.99.99 | Built and checked offline |
+| macOS 15.2+ Sequoia | 24.2.0–24.99.99 | Built and checked offline |
 
 ## Tested on Surface Pro 4
 
-This build booted through OpenCore 1.0.8 on macOS Monterey 12.7.6. Both WPA2 networks used CCMP.
+V1.0.0 booted through OpenCore 1.0.8 on macOS Monterey 12.7.6. Both WPA2 networks used CCMP.
 
 | Test | Result |
 |---|---|
@@ -42,9 +50,11 @@ WPA3-SAE, mandatory PMF and TKIP group keys are unsupported.
 
 The bundle ID is `com.xiufeng-dev.AirportMarvell`. Only `11ab:2b38` matches. When migrating from the previous Marvell port, replace its `AirportItlwm.kext` entry and executable path. Keep genuine Intel drivers separate. An earlier build passed offline prelink tests with each Intel v2.2.0 driver in both injection orders. Simultaneous operation on two cards remains untested.
 
-1. Extract the Monterey ZIP listed in the [release notes](release/RELEASE_NOTES.md). Back up a bootable EFI and keep a recovery connection. Remove any legacy AuxKC installation using its rollback instructions.
-2. Copy `AirportMarvell.kext` to `EFI/OC/Kexts`. Enable one **Kernel → Add** entry with `Contents/MacOS/AirportMarvell` and `Contents/Info.plist`. Disable competing drivers.
+1. Extract the ZIP for your system from the [release notes](release/RELEASE_NOTES.md). Back up a bootable EFI and keep a recovery connection. Remove any legacy AuxKC installation using its rollback instructions.
+2. Copy `AirportMarvell.kext` to `EFI/OC/Kexts`. Enable one **Kernel → Add** entry with `Contents/MacOS/AirportMarvell`, `Contents/Info.plist` and the `MinKernel` / `MaxKernel` range printed in the package `README.txt`. Disable competing drivers.
 3. Validate with the matching `ocvalidate` and reboot. If startup fails, boot the backup EFI and restore both the kext and configuration.
+
+Keep only one build in `Kexts` per entry. The 14 and 15 builds depend on `IO80211Family` and `IOSkywalkFamily`; the 12 and 13 builds depend on `IO80211FamilyLegacy`. Mixing them on one system will not load.
 
 ## Continuity
 
@@ -56,7 +66,7 @@ AWDL, AirDrop and Handoff are unsupported.
 
 ## Build
 
-Use Xcode 14.2 and [itlwm v2.2.0 with MacKernelSDK](BUILD_INFO.md). The script builds in a fresh directory and verifies the HAL layout and ZIP.
+Use Xcode 26.6, [itlwm v2.2.0 for macOS 12 and 13, laobamac/itlwm for macOS 14 and 15, and MacKernelSDK](BUILD_INFO.md). `AM_TARGET` selects the build. The script builds in a fresh directory and verifies the HAL layout and ZIP. Xcode 14.2 still reproduces V1.0.0 from its tag.
 
 ```sh
 bash scripts/build.sh ~/p4-itlwm

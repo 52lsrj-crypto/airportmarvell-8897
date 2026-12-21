@@ -1,5 +1,17 @@
 # Changelog
 
+## V1.1.0 · 2026-12-21
+
+- Build one driver per system range instead of one for Monterey: `AirportMarvell-Monterey`, `-Ventura`, `-Sonoma14.0`, `-Sonoma14.4` and `-Sequoia`. Each target has its own sources phase, Info.plist and output directory.
+- Build with Xcode 26.6 and the macOS 26.5 SDK. `scripts/build.sh` selects the target through `AM_TARGET`; the Xcode 14.2 path for V1.0.0 is unchanged.
+- Add the V2 front end for macOS 14 and 15: `AirportMarvellV2`, `AirportMarvellSkywalkInterface`, `AirportMarvellEthernetInterface` and `IOPCIEDeviceWrapper`, taken from the laobamac itlwm fork with the Intel HAL replaced by `hal_mw8897`. macOS 15.2 adds `WCL/` and the `ItlDma` arena under `AIRPORT_WCL` and `AIRPORT_VTD`.
+- Provide the four HAL callbacks and defer interface publication to the firmware worker on the V2 front end, as the legacy front end already did.
+- Accept hexadecimal immediates and `testb` guard reads in the layout gate; the Xcode 26 objdump output no longer matches the old decimal `cmpb` pattern.
+- Compare overrides by demangled signature in `tools/verify_vtable_legacy.py`. `IO80211Controller` does not redeclare everything it inherits, so requiring the base class name reported false mismatches.
+- Check the V2 front end and the Skywalk Info.plist in `tools/preflight_static.py`.
+
+Only the macOS 12 build has run on hardware. The 13, 14 and 15 builds passed build, layout, symbol and package checks; see the [release notes](release/RELEASE_NOTES.md).
+
 ## Unreleased
 
 - Split the 88W8897 HAL into per-subsystem translation units under `hal_mw8897/` and compile the WPA units independently in the Xcode project.
