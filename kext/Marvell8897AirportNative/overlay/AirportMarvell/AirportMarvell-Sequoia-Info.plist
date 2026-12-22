@@ -64,6 +64,8 @@
 	<string>Copyright © 2020 钟先耀. All rights reserved. AirportMarvell modifications © 2026 Xiufeng-dev.</string>
 	<key>OSBundleLibraries</key>
 	<dict>
+		<key>com.apple.driver.AppleACPIPlatform</key>
+		<string>6.1</string>
 		<key>com.apple.driver.corecapture</key>
 		<string>1.0.0</string>
 		<key>com.apple.iokit.IO80211Family</key>
