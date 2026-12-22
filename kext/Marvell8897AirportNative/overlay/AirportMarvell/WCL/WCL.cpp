@@ -261,6 +261,15 @@ IOReturn AirportMarvellSkywalkInterface::beginWCLScan(apple80211ScanRequest *req
     }
     scanPending = true;
     scanCompleted = false;
+    {
+        const uint8_t *raw = reinterpret_cast<const uint8_t *>(request);
+        XYLog("scanreq chans=%u raw0x58=", (unsigned)scan.channelCount);
+        for (unsigned e = 0; e < scan.channelCount && e < 4; ++e) {
+            const uint8_t *ent = raw + 0x58 + e * 12;
+            XYLog(" [%08x %08x %08x]", read32(ent), read32(ent + 4), read32(ent + 8));
+        }
+        XYLog("\n");
+    }
     XYLog("beginWCLScan state=%d type=%u ssidLen=%u chans=%u mask=%02x%02x%02x%02x%02x\n", (int)ic->ic_state,
           (unsigned)scan.type, (unsigned)scan.ssidLength, (unsigned)scan.channelCount,
           scan.channels[4], scan.channels[3], scan.channels[2], scan.channels[1], scan.channels[0]);
@@ -959,6 +968,12 @@ IOReturn AirportMarvellSkywalkInterface::getWCL_CHANNELS_INFO(apple80211ChannelI
     apple80211_country_code_data country = {};
     if (instance->getCOUNTRY_CODE(static_cast<OSObject *>(this), &country) == kIOReturnSuccess)
         memcpy(info->country, country.cc, 3);
+    {
+        unsigned g5 = 0;
+        for (unsigned k = 0; k < info->count; ++k)
+            if (info->channels[k].channel > 14) g5++;
+        XYLog("WCL_CHANNELS_INFO count=%u 5g=%u cc=%.3s\n", (unsigned)info->count, g5, (const char *)info->country);
+    }
     return info->count ? kIOReturnSuccess : kIOReturnNotReady;
 }
 
@@ -989,6 +1004,7 @@ IOReturn AirportMarvellSkywalkInterface::copyWCLChannels(void *data)
     apple80211_country_code_data country = {};
     if (instance->getCOUNTRY_CODE(static_cast<OSObject *>(this), &country) == kIOReturnSuccess)
         memcpy(info->country, country.cc, sizeof(country.cc));
+    XYLog("copyWCLChannels count=%u cc=%.3s\n", (unsigned)info->count, (const char *)info->country);
     return info->count ? kIOReturnSuccess : kIOReturnNotReady;
 }
 
