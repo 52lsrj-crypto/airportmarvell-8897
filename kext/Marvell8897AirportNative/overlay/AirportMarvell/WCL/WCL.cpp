@@ -531,7 +531,12 @@ IOReturn AirportMarvellSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &j
     bzero(wclBeaconInfo, sizeof(wclBeaconInfo));
     disassocIsVoluntary = false;
     joinTimer->setTimeoutMS(30000);
-    if (ic->ic_state != IEEE80211_S_SCAN && ic->ic_newstate(ic, IEEE80211_S_SCAN, -1)) {
+    /*
+     * The HAL parks the interface in S_SCAN between scans, so gating on the
+     * state would skip the transition that starts the join. mwNewState()
+     * answers S_SCAN with a desired SSID by starting the join thread.
+     */
+    if (ic->ic_newstate(ic, IEEE80211_S_SCAN, -1)) {
         joinPending = false;
         joinTimer->cancelTimeout();
         ic->ic_wcl_join_requested = false;
