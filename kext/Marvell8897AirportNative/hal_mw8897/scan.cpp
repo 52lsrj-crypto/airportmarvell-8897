@@ -1146,8 +1146,15 @@ Marvell8897::mwFeedCachedBeacon()
     const int rssi = ic->ic_bss->ni_rssi;
     const UInt8 mag = (rssi > 0 && rssi < 100) ? (UInt8)(100 - rssi) : 48;
     UInt8 chan = 1;
-    if (ic->ic_bss->ni_chan != NULL && ic->ic_bss->ni_chan->ic_ieee > 0)
-        chan = (UInt8)ic->ic_bss->ni_chan->ic_ieee;
+    if (ic->ic_bss->ni_chan != NULL) {
+        const int freq = (int)ic->ic_bss->ni_chan->ic_freq;
+        if (freq >= 5000)
+            chan = (UInt8)((freq - 5000) / 5);
+        else if (freq == 2484)
+            chan = 14;
+        else if (freq >= 2412)
+            chan = (UInt8)((freq - 2407) / 5);
+    }
     mwFeedBeacon(desc, 19u + (UInt32)fSoftc.ieLen[slot], mag, chan,
                  fSoftc.ieRsn[slot] != 0);
 }
