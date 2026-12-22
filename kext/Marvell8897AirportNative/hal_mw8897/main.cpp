@@ -139,6 +139,22 @@ Marvell8897::hwServiceLoop()
         const UInt32 drained = mwMainProcess();
         const bool bulkRx = drained >= 2;
         fSoftc.rxIdleTicks = drained ? 0 : fSoftc.rxIdleTicks + 1;
+        /*
+         * Keep one synthetic beacon per second flowing for the associated AP.
+         * The firmware is fullmac and never hands the host the real beacons, so
+         * without this WCL never reports FirstBeacon/ConnectComplete (airportd
+         * left the network ~8 s after a fully successful WPA2 handshake) and
+         * the LQM/BEACON_INFO polls afterwards have nothing to read.
+         */
+        if (fSoftc.radioUp && !fSoftc.radioDegraded && fSoftc.assocAid != 0 &&
+            fSoftc.ic.ic_state == IEEE80211_S_RUN && fSoftc.ic.ic_bss != NULL) {
+            static UInt64 lastAssocBeaconMs;
+            const UInt64 nowBeaconMs = mwAbsMs();
+            if (nowBeaconMs - lastAssocBeaconMs >= 1000) {
+                lastAssocBeaconMs = nowBeaconMs;
+                mwFeedCachedBeacon();
+            }
+        }
         if (fSoftc.radioUp && !fSoftc.radioDegraded && !fSoftc.cmdInFlight) {
 
             if (fSoftc.frzProbeMs != 0 && fSoftc.frzProbeN < 8 &&

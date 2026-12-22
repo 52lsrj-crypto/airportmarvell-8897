@@ -1108,3 +1108,46 @@ Marvell8897::mwFeedBeacon(const UInt8 *bss, UInt32 len, UInt8 rssi, UInt8 chan,
               bss[0], bss[1], bss[2], bss[3], bss[4], bss[5]);
     }
 }
+
+/*
+ * Fullmac: the host never sees the AP's beacons, so net80211 and WCL only get
+ * synthetic ones built from the last scan. Once associated, keep feeding the
+ * associated BSS every second from the IE cache: WCL's join completion waits
+ * for a first beacon from the joined BSSID (FirstBeacon + LinkStatus), and the
+ * LQM/BEACON_INFO polls airportd runs afterwards need a fresh one as well.
+ */
+void
+Marvell8897::mwFeedCachedBeacon()
+{
+    struct ieee80211com *ic = &fSoftc.ic;
+    if (ic->ic_bss == NULL)
+        return;
+    const UInt8 *bssid = ic->ic_bss->ni_bssid;
+    UInt32 slot = MW8897_IE_CACHE_SLOTS;
+    for (UInt32 i = 0; i < fSoftc.ieCount && i < MW8897_IE_CACHE_SLOTS; i++) {
+        if (IEEE80211_ADDR_EQ(fSoftc.ieBssid[i], bssid)) {
+            slot = i;
+            break;
+        }
+    }
+    if (slot == MW8897_IE_CACHE_SLOTS || fSoftc.ieLen[slot] == 0 ||
+        fSoftc.ieLen[slot] > MW8897_IE_CACHE_LEN)
+        return;
+
+    UInt8 desc[19 + MW8897_IE_CACHE_LEN];
+    bzero(desc, 19);
+    memcpy(desc, bssid, 6);
+    const UInt16 interval = 100;
+    const UInt16 cap = (UInt16)ic->ic_bss->ni_capinfo;
+    memcpy(desc + 15, &interval, 2);
+    memcpy(desc + 17, &cap, 2);
+    memcpy(desc + 19, fSoftc.ieBuf[slot], fSoftc.ieLen[slot]);
+
+    const int rssi = ic->ic_bss->ni_rssi;
+    const UInt8 mag = (rssi > 0 && rssi < 100) ? (UInt8)(100 - rssi) : 48;
+    UInt8 chan = 1;
+    if (ic->ic_bss->ni_chan != NULL && ic->ic_bss->ni_chan->ic_ieee > 0)
+        chan = (UInt8)ic->ic_bss->ni_chan->ic_ieee;
+    mwFeedBeacon(desc, 19u + (UInt32)fSoftc.ieLen[slot], mag, chan,
+                 fSoftc.ieRsn[slot] != 0);
+}

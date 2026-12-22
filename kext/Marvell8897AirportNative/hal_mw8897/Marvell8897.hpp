@@ -1502,6 +1502,8 @@ private:
 
     void   mwFeedBeacon(const UInt8 *bss, UInt32 len, UInt8 rssi, UInt8 chan,
                         bool hasRsn);
+    /* One synthetic beacon from the cached BSS descriptor for the associated AP. */
+    void   mwFeedCachedBeacon();
 
     bool   mwAssociate();
     /* ---- WPA2-PSK supplicant (own RSN path, off unless mw8897.wpa_psk set) -- */
