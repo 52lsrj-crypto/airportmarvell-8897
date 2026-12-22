@@ -1414,6 +1414,14 @@ itlwm_post_ssid_changed(IOEthernetController *controller)
     AirportMarvell *ctl = OSDynamicCast(AirportMarvell, controller);
     if (ctl == NULL || ctl->fNetIf == NULL)
         return;
+#ifdef AIRPORT_WCL
+    /* Called from the HAL assoc thread: postMessage must be gated. */
+    if (auto skywalk = OSDynamicCast(AirportMarvellSkywalkInterface, ctl->fNetIf)) {
+        skywalk->postWCLNotification(APPLE80211_M_SSID_CHANGED);
+        skywalk->postWCLNotification(APPLE80211_M_LINK_CHANGED);
+        return;
+    }
+#endif
     ctl->fNetIf->postMessage(APPLE80211_M_SSID_CHANGED, NULL, 0, false);
     ctl->fNetIf->postMessage(APPLE80211_M_LINK_CHANGED, NULL, 0, false);
 }
@@ -1424,6 +1432,12 @@ itlwm_post_assoc_done(IOEthernetController *controller)
     AirportMarvell *ctl = OSDynamicCast(AirportMarvell, controller);
     if (ctl == NULL || ctl->fNetIf == NULL)
         return;
+#ifdef AIRPORT_WCL
+    if (auto skywalk = OSDynamicCast(AirportMarvellSkywalkInterface, ctl->fNetIf)) {
+        skywalk->postWCLNotification(APPLE80211_M_ASSOC_DONE);
+        return;
+    }
+#endif
     ctl->fNetIf->postMessage(APPLE80211_M_ASSOC_DONE, NULL, 0, false);
 }
 
@@ -1433,6 +1447,12 @@ itlwm_post_rsn_done(IOEthernetController *controller)
     AirportMarvell *ctl = OSDynamicCast(AirportMarvell, controller);
     if (ctl == NULL || ctl->fNetIf == NULL)
         return;
+#ifdef AIRPORT_WCL
+    if (auto skywalk = OSDynamicCast(AirportMarvellSkywalkInterface, ctl->fNetIf)) {
+        skywalk->postWCLNotification(APPLE80211_M_RSN_HANDSHAKE_DONE);
+        return;
+    }
+#endif
     ctl->fNetIf->postMessage(APPLE80211_M_RSN_HANDSHAKE_DONE, NULL, 0, false);
 }
 

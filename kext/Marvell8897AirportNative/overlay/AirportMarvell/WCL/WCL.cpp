@@ -26,6 +26,64 @@ struct AirportMarvellSkywalkInterface::CountryUpdate {
     thread_call_t call;
 };
 
+struct AirportMarvellSkywalkInterface::PostRequest {
+    AirportMarvellSkywalkInterface *interface;
+    AirportMarvell *controller;
+    IOCommandGate *gate;
+    IO80211WorkQueue *queue;
+    thread_call_t call;
+    uint32_t code;
+};
+
+void AirportMarvellSkywalkInterface::postWCLNotification(uint32_t code)
+{
+    auto queue = instance ? instance->getWorkQueue() : nullptr;
+    if (wclStopping || !_fCommandGate || !queue)
+        return;
+    auto req = static_cast<PostRequest *>(IOMalloc(sizeof(PostRequest)));
+    if (!req)
+        return;
+    req->call = thread_call_allocate(wclPostThread, req);
+    if (!req->call) {
+        IOFree(req, sizeof(*req));
+        return;
+    }
+    req->interface = this;
+    req->controller = instance;
+    req->gate = _fCommandGate;
+    req->queue = queue;
+    req->code = code;
+    retain();
+    instance->retain();
+    req->gate->retain();
+    queue->retain();
+    thread_call_enter(req->call);
+}
+
+void AirportMarvellSkywalkInterface::wclPostThread(void *arg, void *)
+{
+    auto req = static_cast<PostRequest *>(arg);
+    req->gate->runAction(wclPostGated, req);
+    thread_call_free(req->call);
+    req->interface->release();
+    req->controller->release();
+    req->gate->release();
+    req->queue->release();
+    IOFree(req, sizeof(*req));
+}
+
+IOReturn AirportMarvellSkywalkInterface::wclPostGated(
+    OSObject *, void *arg, void *, void *, void *)
+{
+    auto req = static_cast<PostRequest *>(arg);
+    if (req->interface->wclStopping)
+        return kIOReturnNotReady;
+    if (!req->queue->inGate() || req->queue->onThread())
+        return kIOReturnNotPermitted;
+    req->controller->postMessage(req->code, nullptr, 0, false);
+    return kIOReturnSuccess;
+}
+
 void AirportMarvellSkywalkInterface::deferWCLCountryUpdate()
 {
     auto queue = instance->getWorkQueue();

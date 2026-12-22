@@ -422,9 +422,18 @@ public:
     void handleWCLEvent(int, void *);
     void handleWCLLink(bool);
     void completeWCLScan();
+    /*
+     * HAL threads (assoc/join/service) must not post WCL messages directly:
+     * IO80211Glue::sendIOUCToWcl panics ("trying to send on thread panic")
+     * unless the send happens with the gate held and off the work loop thread.
+     */
+    void postWCLNotification(uint32_t code);
 private:
     static IOReturn wclCommand(OSObject *, void *, void *, void *, void *);
     struct CountryUpdate;
+    struct PostRequest;
+    static void wclPostThread(void *, void *);
+    static IOReturn wclPostGated(OSObject *, void *, void *, void *, void *);
     static void wclCountryUpdateThread(void *, void *);
     static IOReturn wclCountryUpdateGated(OSObject *, void *, void *, void *, void *);
     static IOReturn stopWCLGated(OSObject *, void *, void *, void *, void *);
