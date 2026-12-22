@@ -1,0 +1,35 @@
+name: build-kext
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch build inputs (itlwm v2 fork + MacKernelSDK)
+        run: |
+          set -e
+          git clone -q --filter=blob:none https://github.com/laobamac/itlwm.git upstream-itlwm
+          git -C upstream-itlwm fetch -q --depth 1 origin 83c423ec5e9791d4f0a5a42cc97e98133642230a
+          git -C upstream-itlwm checkout -q FETCH_HEAD
+          git clone -q --filter=blob:none https://github.com/acidanthera/MacKernelSDK.git MacKernelSDK
+          git -C MacKernelSDK fetch -q --depth 1 origin 3f750085caa17ec3a7880f11c11bf4f48cd6a164
+          git -C MacKernelSDK checkout -q FETCH_HEAD
+          ls upstream-itlwm/include/HAL | head -3
+          ls MacKernelSDK/Headers | head -3
+          xcodebuild -version
+          xcrun --show-sdk-path
+
+      - name: Build
+        run: bash ci/build.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AirportMarvell-Sequoia11-patched
+          path: out/AirportMarvell-Sequoia11-patched.zip
+          if-no-files-found: error

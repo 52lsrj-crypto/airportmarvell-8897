@@ -411,10 +411,13 @@ Marvell8897::enable(IONetworkInterface *netif)
         return kIOReturnNotReady;
     }
     if (ifp->if_flags & IFF_UP) {
+        /* The WCL scan/join paths gate on IFF_RUNNING (see iwx_init in the
+         * Intel HAL); set it here too so an already-up interface can scan. */
+        ifp->if_flags |= IFF_RUNNING;
         MWLOG("enable: already up");
         return kIOReturnSuccess;
     }
-    ifp->if_flags |= IFF_UP;
+    ifp->if_flags |= (IFF_UP | IFF_RUNNING);
     fSoftc.enabled = true;
     fSoftc.ifEnables++;
     mwPublishStatus();
@@ -447,7 +450,7 @@ Marvell8897::disable(IONetworkInterface *netif)
         MWLOG("disable: refused, net80211 not attached yet");
         return kIOReturnNotReady;
     }
-    ifp->if_flags &= ~IFF_UP;
+    ifp->if_flags &= ~(IFF_UP | IFF_RUNNING);
     fSoftc.enabled = false;
     fSoftc.ifDisables++;
     mwPublishStatus();
