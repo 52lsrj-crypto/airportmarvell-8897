@@ -865,6 +865,25 @@ IOReturn AirportMarvell::setHardwareAddress(const void *addrP, UInt32 addrBytes)
 #ifdef AIRPORT_WCL
     const UInt8 *address = static_cast<const UInt8 *>(addrP);
     auto ic = fHalService->get80211Controller();
+    /*
+     * The firmware owns the station MAC filter: it is programmed once with the
+     * permanent address from GET_HW_SPEC (HOSTCMD_MAC_ADDRESS) and never
+     * updated when the interface address changes. airportd installs a random
+     * private MAC here, after which the firmware silently dropped every
+     * unicast frame addressed to it - the association and the WPA2 handshake
+     * still worked (management + EAPOL), but DHCP OFFERs and ARP replies never
+     * reached the host. Pin the interface to the permanent address: accept
+     * only replays of it and ignore a different request.
+     */
+    if (addrBytes == ETHER_ADDR_LEN && !IEEE80211_ADDR_EQ(address, ic->ic_myaddr)) {
+        XYLog("setHardwareAddress: keeping permanent %02x:%02x:%02x:%02x:%02x:%02x "
+              "(asked for %02x:%02x:%02x:%02x:%02x:%02x)\n",
+              ic->ic_myaddr[0], ic->ic_myaddr[1], ic->ic_myaddr[2],
+              ic->ic_myaddr[3], ic->ic_myaddr[4], ic->ic_myaddr[5],
+              address[0], address[1], address[2], address[3], address[4],
+              address[5]);
+        return kIOReturnSuccess;
+    }
     bool initializing = (ic->ic_if.if_flags & IFF_UP) && !(ic->ic_if.if_flags & IFF_RUNNING);
     auto update = AirportWCL::planMacUpdate(ic->ic_myaddr, address, addrBytes, initializing);
     if (update == AirportWCL::MacUpdate::Invalid)
