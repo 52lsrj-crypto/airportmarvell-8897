@@ -127,6 +127,15 @@ Marvell8897::hwScanTask()
     mwServicePcie();
 
     mwServicePcie();
+    /*
+     * The framework expects a driver-available notification once firmware,
+     * rings and the data path are up (itlwm emits DRIVER_READY here). Without
+     * it airportd keeps isDriverAvailable=0 and WCL's private-MAC reconfig
+     * flag is never consumed, which parks every join request in the deferred
+     * slot forever (join -> -3905 timeout, Wi-Fi panel hangs).
+     */
+    if (fSoftc.ic.ic_event_handler)
+        (*fSoftc.ic.ic_event_handler)(&fSoftc.ic, IEEE80211_EVT_DRIVER_READY, NULL);
     bool ok = hwScan();
     MWLOG("radio-thread: scan=%s aps=%u", ok ? "ok" : "none/empty", fSoftc.scanAps);
 

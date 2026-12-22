@@ -453,7 +453,13 @@ IOReturn AirportMarvellSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &j
         memcpy(joinBSSID, join.bssid, sizeof(joinBSSID));
         explicit_bzero(&join, sizeof(join));
         joinDeferred = joinPending = true;
-        joinTimer->setTimeoutMS(30000);
+        /*
+         * Consume the flag here. airportd applies its MAC after DriverAvailable
+         * and no second DRIVER_READY follows, so waiting for one parked every
+         * join until the 30s timer expired (airportd gives up at 10s: -3905).
+         */
+        ic->ic_wcl_mac_reconfig = false;
+        joinTimer->setTimeoutMS(1500);
         return kIOReturnSuccess;
     }
     if (!supported || !(ic->ic_if.if_flags & IFF_RUNNING) || joinPending) {
@@ -615,10 +621,17 @@ void AirportMarvellSkywalkInterface::finishWCLJoin(uint16_t status, uint16_t rea
     }
 }
 
-void AirportMarvellSkywalkInterface::wclJoinTimeout(OSObject *owner, IOTimerEventSource *)
+void AirportMarvellSkywalkInterface::wclJoinTimeout(OSObject *owner, IOTimerEventSource *t)
 {
     auto self = OSDynamicCast(AirportMarvellSkywalkInterface, owner);
     if (self && !self->wclStopping) {
+        if (self->joinDeferred) {
+            /* Deferred behind a MAC reconfig: retry instead of failing. */
+            self->resumeWCLJoin();
+            if (self->joinDeferred)
+                t->setTimeoutMS(1500);
+            return;
+        }
         self->finishWCLJoin(1, 1004, kIOReturnTimeout);
         self->leaveWCLNetwork();
     }
