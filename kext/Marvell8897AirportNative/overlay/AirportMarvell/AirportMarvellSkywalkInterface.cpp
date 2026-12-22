@@ -177,6 +177,15 @@ void AirportMarvellSkywalkInterface::associateSSID(uint8_t *ssid, uint32_t ssid_
             ieee80211_ioctl_setnwkeys(ic, &nwkey);
         }
     }
+
+    /*
+     * Join kick, same as AirportMarvell::associateSSID(): everything above
+     * only records the target (des_essid/esslen/bssid, PSK, WPA params) and
+     * net80211 never advances by itself, so the HAL's ic_newstate hook has to
+     * be asked. Without it airportd logs setASSOCIATE and then times out with
+     * -3905 and no S_AUTH transition.
+     */
+    ieee80211_new_state(ic, IEEE80211_S_SCAN, -1);
 }
 
 void AirportMarvellSkywalkInterface::setPTK(const u_int8_t *key, size_t key_len) {
