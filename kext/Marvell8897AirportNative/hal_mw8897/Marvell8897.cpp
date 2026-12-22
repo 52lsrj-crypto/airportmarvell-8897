@@ -155,7 +155,17 @@ Marvell8897::attach(IOPCIDevice *device)
         return true;
     }
 
+    /*
+     * AirportMarvell::start() hands over the event handler and the boot-arg
+     * user flags on the controller before calling attach(), so the bzero below
+     * has to carry them across: losing the handler leaves WCL without scan
+     * results and without a scan-done notification.
+     */
+    void (*savedEventHandler)(struct ieee80211com *, int, void *) = fSoftc.ic.ic_event_handler;
+    UInt32 savedUserFlags = fSoftc.ic.ic_userflags;
     bzero(&fSoftc, sizeof(fSoftc));
+    fSoftc.ic.ic_event_handler = savedEventHandler;
+    fSoftc.ic.ic_userflags = savedUserFlags;
     fSoftc.dev = device;
     device->setProperty("AirportMarvell-Commit", GIT_COMMIT);
     device->setProperty("AirportMarvell-Build", AIRPORTMARVELL_BUILD);
