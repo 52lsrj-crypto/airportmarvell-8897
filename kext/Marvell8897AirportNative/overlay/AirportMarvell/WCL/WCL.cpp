@@ -261,8 +261,9 @@ IOReturn AirportMarvellSkywalkInterface::beginWCLScan(apple80211ScanRequest *req
     }
     scanPending = true;
     scanCompleted = false;
-    XYLog("beginWCLScan state=%d type=%u ssidLen=%u chans=%u\n", (int)ic->ic_state,
-          (unsigned)scan.type, (unsigned)scan.ssidLength, (unsigned)scan.channelCount);
+    XYLog("beginWCLScan state=%d type=%u ssidLen=%u chans=%u mask=%02x%02x%02x%02x%02x\n", (int)ic->ic_state,
+          (unsigned)scan.type, (unsigned)scan.ssidLength, (unsigned)scan.channelCount,
+          scan.channels[4], scan.channels[3], scan.channels[2], scan.channels[1], scan.channels[0]);
     scanSkipCompletion = ic->ic_state == IEEE80211_S_SCAN &&
         ((scan.type != 2 && scan.ssidLength != 0) ||
          ic->ic_wcl_scan_ssid_length != 0 || ic->ic_des_esslen != 0);
@@ -346,6 +347,9 @@ void AirportMarvellSkywalkInterface::publishWCLBeacon(const ieee80211_node *node
             memcpy(wclBssInfo, metadata, messageSize);
         }
     }
+    XYLog("pub ch=%u 5g=%d ssid=%.*s rssi=%d\n", channel,
+          IEEE80211_IS_CHAN_5GHZ(node->ni_chan) ? 1 : 0, (int)node->ni_esslen,
+          (const char *)node->ni_essid, metadata->rssi);
     instance->postMessage(this, AirportWCL::ScanResult, metadata, messageSize, true);
     IOFree(metadata, size);
 }
