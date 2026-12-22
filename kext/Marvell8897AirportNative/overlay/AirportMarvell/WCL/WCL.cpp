@@ -266,7 +266,7 @@ IOReturn AirportMarvellSkywalkInterface::beginWCLScan(apple80211ScanRequest *req
         XYLog("scanreq chans=%u raw0x58=", (unsigned)scan.channelCount);
         for (unsigned e = 0; e < scan.channelCount && e < 4; ++e) {
             const uint8_t *ent = raw + 0x58 + e * 12;
-            XYLog(" [%08x %08x %08x]", read32(ent), read32(ent + 4), read32(ent + 8));
+            XYLog(" [%08x %08x %08x]", AirportWCL::read32(ent), AirportWCL::read32(ent + 4), AirportWCL::read32(ent + 8));
         }
         XYLog("\n");
     }
