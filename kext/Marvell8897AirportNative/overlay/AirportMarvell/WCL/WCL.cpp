@@ -258,6 +258,8 @@ IOReturn AirportMarvellSkywalkInterface::beginWCLScan(apple80211ScanRequest *req
     }
     scanPending = true;
     scanCompleted = false;
+    XYLog("beginWCLScan state=%d type=%u ssidLen=%u chans=%u\n", (int)ic->ic_state,
+          (unsigned)scan.type, (unsigned)scan.ssidLength, (unsigned)scan.channelCount);
     scanSkipCompletion = ic->ic_state == IEEE80211_S_SCAN &&
         ((scan.type != 2 && scan.ssidLength != 0) ||
          ic->ic_wcl_scan_ssid_length != 0 || ic->ic_des_esslen != 0);
@@ -765,6 +767,7 @@ void AirportMarvellSkywalkInterface::handleWCLEvent(int code, void *data)
             break;
         }
         case IEEE80211_EVT_SCAN_DONE:
+            XYLog("WCL SCAN_DONE pending=%d skip=%d\n", (int)scanPending, (int)scanSkipCompletion);
             if (scanPending) {
                 if (scanSkipCompletion)
                     scanSkipCompletion = false;

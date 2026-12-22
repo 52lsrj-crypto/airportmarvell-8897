@@ -254,6 +254,7 @@ Marvell8897::mwScanCommit(UInt32 count, UInt32 fed, UInt32 channels, UInt64 scan
     }
 #ifdef AIRPORT_WCL
     /* WCL completes a scan only after this event (Intel gets it from end_scan). */
+    MWLOG("scan: firing SCAN_DONE handler=%p", ic->ic_event_handler);
     if (ic->ic_event_handler)
         (*ic->ic_event_handler)(ic, IEEE80211_EVT_SCAN_DONE, NULL);
 #endif
