@@ -301,7 +301,14 @@ Marvell8897::mwTxDataFrame(mbuf_t m, MwTxPacket &p)
         return false;
     // Firmware 802.3 source becomes addr2. EAPOL uses the HAL bypass queue.
     if (p.eth[12] == 0x88 && p.eth[13] == 0x8e) return false;
-    memcpy(p.eth + 6, fSoftc.mac, 6);
+    /*
+     * Use the current net80211 address, not the burned-in one from GET_HW_SPEC:
+     * airportd installs a private MAC (if_setlladdr -> ic_myaddr) and the AP
+     * associates that address. Rewriting the source back to the hardware MAC
+     * made every data frame come from a station the AP does not know, so DHCP
+     * DISCOVERs went out and no OFFER ever came back.
+     */
+    IEEE80211_ADDR_COPY(p.eth + 6, fSoftc.ic.ic_myaddr);
     p.len = (UInt16)len;
     p.tid = fSoftc.wmmIe ? mwStaPriority(p.eth, p.len) : 0;
     p.enqueuedUs = mwNowUs();
