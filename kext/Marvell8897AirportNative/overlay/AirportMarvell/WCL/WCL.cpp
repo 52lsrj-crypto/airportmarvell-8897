@@ -166,7 +166,7 @@ void AirportMarvellSkywalkInterface::free()
     IO80211InfraProtocol::free();
 }
 
-IOReturn AirportMarvellSkywalkInterface::wclCommand(OSObject *, void *a0, void *a1, void *a2, void *)
+IOReturn AirportMarvellSkywalkInterface::wclCommand(OSObject *, void *a0, void *a1, void *a2, void *a3)
 {
     auto self = static_cast<AirportMarvellSkywalkInterface *>(a0);
     if (self->wclStopping)
@@ -179,6 +179,9 @@ IOReturn AirportMarvellSkywalkInterface::wclCommand(OSObject *, void *a0, void *
                 AirportWCL::read32(static_cast<const uint8_t *>(a2)));
         case 12:
             self->handleWCLEvent(int(uintptr_t(a2)), nullptr);
+            return kIOReturnSuccess;
+        case 16:
+            self->handleWCLEvent(int(uintptr_t(a2)), a3);
             return kIOReturnSuccess;
         case 11: self->clearWCLPMKSA(); return kIOReturnSuccess;
         case 8: return self->installWCLKey(static_cast<apple80211_key *>(a2));
@@ -646,12 +649,14 @@ void AirportMarvellSkywalkInterface::handleWCLEvent(int code, void *data)
 {
     if (wclStopping)
         return;
-    // Firmware initialization runs on systq, outside the native PostOffice gate.
-    // Serialize only lifecycle notifications; never run synchronous WCL ioctls here.
-    if ((code == IEEE80211_EVT_DRIVER_RESET_BEGIN || code == IEEE80211_EVT_DRIVER_READY ||
-         code == IEEE80211_EVT_DRIVER_STOPPED) && !instance->getWorkQueue()->inGate()) {
-        _fCommandGate->runAction(wclCommand, this, reinterpret_cast<void *>(12),
-                                reinterpret_cast<void *>(uintptr_t(code)));
+    // Firmware initialization runs on systq, and the scan/RX paths run on HAL
+    // threads; every notification below ends in a postMessage() on the
+    // interface, and IO80211PostOffice's list is not safe against those
+    // contexts. Hop onto the work loop first - synchronously, so stack-owned
+    // payloads (beacon events) stay valid while the action runs.
+    if (!instance->getWorkQueue()->inGate()) {
+        _fCommandGate->runAction(wclCommand, this, reinterpret_cast<void *>(16),
+                                 reinterpret_cast<void *>(uintptr_t(code)), data);
         return;
     }
     ieee80211com *ic = fHalService->get80211Controller();
