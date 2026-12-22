@@ -252,6 +252,11 @@ Marvell8897::mwScanCommit(UInt32 count, UInt32 fed, UInt32 channels, UInt64 scan
     } else {
         MWLOG("scan: empty result, keeping the cached AP list (no pruning)");
     }
+#ifdef AIRPORT_WCL
+    /* WCL completes a scan only after this event (Intel gets it from end_scan). */
+    if (ic->ic_event_handler)
+        (*ic->ic_event_handler)(ic, IEEE80211_EVT_SCAN_DONE, NULL);
+#endif
     return count > 0;
 }
 
@@ -688,6 +693,13 @@ Marvell8897::mwScheduleScan()
         ++fSoftc.bgReqs;
         bg = false;
     }
+#ifdef AIRPORT_WCL
+    /* airportd asks through WCL while the interface already sits in S_SCAN, so
+     * no state transition reaches mwNewState: serve the request here. */
+    if (!fSoftc.scanWanted && !fSoftc.refreshWanted &&
+        fSoftc.ic.ic_wcl_scan_requested && fSoftc.ic.ic_state == IEEE80211_S_SCAN)
+        fSoftc.scanWanted = 1;
+#endif
     if (!bg && !fSoftc.scanWanted && !fSoftc.refreshWanted) return;
     if (!fSoftc.assocAid && fSoftc.ic.ic_des_esslen) {
         fSoftc.scanWanted = fSoftc.refreshWanted = 0;
@@ -706,6 +718,10 @@ Marvell8897::mwScheduleScan()
         return;
     }
     fSoftc.scanWanted = 0;
+#ifdef AIRPORT_WCL
+    if (fSoftc.ic.ic_wcl_scan_requested)
+        fSoftc.ic.ic_wcl_scan_requested = false;
+#endif
     if (bg) ++fSoftc.bgReqs;
     if (deferred) MWLOG("refresh: served the deferred scan request");
 }
