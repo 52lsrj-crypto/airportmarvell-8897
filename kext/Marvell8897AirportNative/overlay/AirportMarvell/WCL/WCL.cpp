@@ -261,15 +261,6 @@ IOReturn AirportMarvellSkywalkInterface::beginWCLScan(apple80211ScanRequest *req
     }
     scanPending = true;
     scanCompleted = false;
-    {
-        const uint8_t *raw = reinterpret_cast<const uint8_t *>(request);
-        XYLog("scanreq chans=%u raw0x58=", (unsigned)scan.channelCount);
-        for (unsigned e = 0; e < scan.channelCount && e < 4; ++e) {
-            const uint8_t *ent = raw + 0x58 + e * 12;
-            XYLog(" [%08x %08x %08x]", AirportWCL::read32(ent), AirportWCL::read32(ent + 4), AirportWCL::read32(ent + 8));
-        }
-        XYLog("\n");
-    }
     XYLog("beginWCLScan state=%d type=%u ssidLen=%u chans=%u mask=%02x%02x%02x%02x%02x\n", (int)ic->ic_state,
           (unsigned)scan.type, (unsigned)scan.ssidLength, (unsigned)scan.channelCount,
           scan.channels[4], scan.channels[3], scan.channels[2], scan.channels[1], scan.channels[0]);
@@ -356,9 +347,6 @@ void AirportMarvellSkywalkInterface::publishWCLBeacon(const ieee80211_node *node
             memcpy(wclBssInfo, metadata, messageSize);
         }
     }
-    XYLog("pub ch=%u 5g=%d ssid=%.*s rssi=%d\n", channel,
-          IEEE80211_IS_CHAN_5GHZ(node->ni_chan) ? 1 : 0, (int)node->ni_esslen,
-          (const char *)node->ni_essid, metadata->rssi);
     instance->postMessage(this, AirportWCL::ScanResult, metadata, messageSize, true);
     IOFree(metadata, size);
 }
@@ -458,9 +446,24 @@ IOReturn AirportMarvellSkywalkInterface::startWCLJoin(AirportWCL::JoinRequest &j
         joinTimer->setTimeoutMS(30000);
         return kIOReturnSuccess;
     }
-    if (!supported || !(ic->ic_if.if_flags & IFF_RUNNING) || joinPending || scanPending) {
+    if (!supported || !(ic->ic_if.if_flags & IFF_RUNNING) || joinPending) {
+        XYLog("startWCLJoin rejected: supported=%d running=%d joinPending=%d scanPending=%d state=%d\n",
+              (int)supported, (ic->ic_if.if_flags & IFF_RUNNING) ? 1 : 0, (int)joinPending,
+              (int)scanPending, (int)ic->ic_state);
         explicit_bzero(&join, sizeof(join));
         return !supported ? kIOReturnUnsupported : kIOReturnBusy;
+    }
+    if (scanPending) {
+        /*
+         * airportd keeps a scan in flight almost continuously (4s cycle, 3s
+         * scan). Rejecting the join with kIOReturnBusy makes every attempt
+         * fail in <100ms and hangs the Wi-Fi panel for 20s+. Cancel the WCL
+         * scan instead; the HAL join thread runs its own scan anyway.
+         */
+        XYLog("startWCLJoin: cancelling pending scan for \"%.*s\"\n", (int)join.ssidLength, join.ssid);
+        finishWCLScan(kIOReturnAborted);
+    } else {
+        XYLog("startWCLJoin: state=%d \"%.*s\"\n", (int)ic->ic_state, (int)join.ssidLength, join.ssid);
     }
     if (ic->ic_state == IEEE80211_S_RUN || ic->ic_state == IEEE80211_S_AUTH || ic->ic_state == IEEE80211_S_ASSOC)
         leaveWCLNetwork();
