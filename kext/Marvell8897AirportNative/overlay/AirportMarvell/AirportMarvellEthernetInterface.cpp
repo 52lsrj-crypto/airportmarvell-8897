@@ -123,7 +123,13 @@ setLinkState(IO80211LinkState state)
     if (state == kIO80211NetworkLinkUp) {
         ifnet_set_flags(getIfnet(), ifnet_flags(getIfnet()) | (IFF_UP | IFF_RUNNING), (IFF_UP | IFF_RUNNING));
     } else {
-        ifnet_set_flags(getIfnet(), ifnet_flags(getIfnet()) & ~(IFF_UP | IFF_RUNNING), 0);
+        /*
+         * Do not clear IFF_UP|IFF_RUNNING here. A deauth/disassoc (failed join,
+         * link drop) brings the link down while the interface is still
+         * administratively up and the radio is still running; WCL gates
+         * setWCL_SCAN_REQ on IFF_RUNNING, so clearing it here killed every
+         * later scan until the user toggled Wi-Fi off and on again.
+         */
     }
     return true;
 }
