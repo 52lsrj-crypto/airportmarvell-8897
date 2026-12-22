@@ -80,7 +80,7 @@ IOReturn AirportMarvellSkywalkInterface::wclPostGated(
         return kIOReturnNotReady;
     if (!req->queue->inGate() || req->queue->onThread())
         return kIOReturnNotPermitted;
-    req->controller->postMessage(req->code, nullptr, 0, false);
+    req->interface->postMessage(req->code, nullptr, 0, false);
     return kIOReturnSuccess;
 }
 
