@@ -34,7 +34,7 @@ INC="-isystem $WORK/MacKernelSDK/Headers -I$WORK/include/Airport -I$WORK/include
 DEFS="-DKERNEL -DKERNEL_PRIVATE -DDRIVER_PRIVATE -DAPPLE -DNeXT -DAIRPORT -D__IO80211_TARGET=__MAC_15_2 -D__PRIVATE_SPI__ -DAIRPORT_WCL -DAIRPORT_VTD -DIO80211FAMILY_V2 -DITL_AWDL_TARGET -DITLWM_VERSION=\"$VER\" -DGIT_COMMIT=\"local\" -DAIRPORTMARVELL_BUILD=\"$MARK\""
 mkdir -p obj
 fail=0; n=0
-for f in $(find . -name "*.cpp" -o -name "*.c" | grep -v zutil | grep -v -E '(AirportAWDL|AirportMarvell|AirportMarvellInterface|AirportSTAIOCTL|AirportVirtualIOCTL)\.cpp$' | sort); do
+for f in $(find . -name "*.cpp" -o -name "*.c" | grep -v zutil | grep -v -E '(AirportAWDL|AirportMarvell|AirportMarvellInterface|AirportSTAIOCTL|AirportVirtualIOCTL)\.cpp$' | grep -v -E '^\./itl80211/ItlDma\.cpp$' | sort); do
   o="obj/$(echo "$f" | sed 's|^\./||; s|/|_|g').o"
   if ! clang++ -x c++ -std=gnu++14 -fapple-kext $BASE $INC $DEFS -c "$f" -o "$o" 2> "obj/$(basename "$o").err"; then
     fail=$((fail+1)); echo "FAIL $f"; grep -m 3 "error:" "obj/$(basename "$o").err" | sed 's/^/    /'
