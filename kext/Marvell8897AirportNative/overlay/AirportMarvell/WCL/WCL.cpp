@@ -858,8 +858,11 @@ void AirportMarvellSkywalkInterface::handleWCLEvent(int code, void *data)
                 IEEE80211_ADDR_EQ(beacon->node->ni_bssid, joinBSSID)) {
                 AirportWCL::FirstBeaconEvent event = {};
                 memcpy(event.peer.bssid, joinBSSID, 6);
-                if (!wclBssValid)
+                if (!wclBssValid) {
+                    XYLog("beacon: first from join BSSID but wclBssValid=0\n");
                     break;
+                }
+                XYLog("beacon: first from joinBSSID portAuthorized=%d\n", (int)portAuthorized);
                 firstBeaconNotified = true;
                 AirportWCL::LinkStatusEvent link = {};
                 memcpy(link.bssid, joinBSSID, sizeof(link.bssid));

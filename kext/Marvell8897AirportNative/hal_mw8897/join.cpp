@@ -644,6 +644,14 @@ Marvell8897::hwAssocTask()
 
     itlwm_post_ssid_changed(getController());
     itlwm_post_assoc_done(getController());
+    /*
+     * net80211 raises STA_ASSOC_DONE from the assoc-response RX path; this HAL
+     * finishes the join over a firmware command, so nobody raises it. Without
+     * it WCL never sets assocNotified, never reports ConnectComplete and
+     * airportd leaves the network ~8 s after the handshake succeeded.
+     */
+    if (ic->ic_event_handler)
+        (*ic->ic_event_handler)(ic, IEEE80211_EVT_STA_ASSOC_DONE, NULL);
     mwTrace("assoc-done posted");
 
 }
