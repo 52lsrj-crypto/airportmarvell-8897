@@ -221,6 +221,7 @@ IOReturn AirportMarvellSkywalkInterface::setWCL_SCAN_ABORT(void *)
 
 IOReturn AirportMarvellSkywalkInterface::setWCL_ASSOCIATE(apple80211AssocCandidates *request)
 {
+    XYLog("setWCL_ASSOCIATE entry req=%p\n", request);
     return _fCommandGate->runAction(wclCommand, this, reinterpret_cast<void *>(1), request);
 }
 
@@ -421,7 +422,16 @@ IOReturn AirportMarvellSkywalkInterface::accessWCLRSN(apple80211_rsn_ie_data *da
 IOReturn AirportMarvellSkywalkInterface::beginWCLJoin(apple80211AssocCandidates *request)
 {
     AirportWCL::JoinRequest join;
-    if (!AirportWCL::decodeJoin(request, 0x2cc, join)) {
+    bool ok = AirportWCL::decodeJoin(request, 0x2cc, join);
+    if (request) {
+        const uint8_t *raw = reinterpret_cast<const uint8_t *>(request);
+        XYLog("beginWCLJoin ok=%d ssidLen=%08x count=%08x addr=%08x\n", (int)ok,
+              AirportWCL::read32(raw + 0x1c), AirportWCL::read32(raw + 0x214),
+              AirportWCL::read32(raw + 0x21c));
+    } else {
+        XYLog("beginWCLJoin request=NULL\n");
+    }
+    if (!ok) {
         return kIOReturnBadArgument;
     }
     return startWCLJoin(join);
