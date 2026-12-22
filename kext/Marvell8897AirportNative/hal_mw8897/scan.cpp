@@ -702,10 +702,18 @@ Marvell8897::mwScheduleScan()
         fSoftc.scanWanted = 1;
 #endif
     if (!bg && !fSoftc.scanWanted && !fSoftc.refreshWanted) return;
-    if (!fSoftc.assocAid && fSoftc.ic.ic_des_esslen) {
-        fSoftc.scanWanted = fSoftc.refreshWanted = 0;
-        return;
-    }
+    /*
+     * A desired ESSID used to veto the scan outright. airportd sets the
+     * preferred SSID before it scans, so after Wi-Fi is switched off and on
+     * again the interface sat in S_SCAN with ic_des_esslen != 0, every scan
+     * request was dropped here and the scan cache never held the AP again -
+     * the network list came back empty and the join could never complete.
+     * joinPending/assocPending are already excluded above, so a directed scan
+     * can be served normally.
+     */
+    if (!fSoftc.assocAid && fSoftc.ic.ic_des_esslen)
+        MWLOG("scan: serving scan with desired essid len=%u (no assoc)",
+              (unsigned)fSoftc.ic.ic_des_esslen);
     if (fSoftc.scanRefreshOff || (fSoftc.assocAid && !fSoftc.extScanOn)) {
         fSoftc.scanWanted = fSoftc.refreshWanted = 0;
         return;
