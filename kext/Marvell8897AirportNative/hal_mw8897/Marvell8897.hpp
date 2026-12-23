@@ -717,14 +717,6 @@ struct mw8897_softc {
      */
     bool                scanKeepLink;
     /*
-     * The sweep in flight follows airportd's channel bitmap (ic_wcl_scan_channels)
-     * instead of the full 38-channel plan. Set by hwScan() from the live WCL
-     * request, so a join/boot sweep is never narrowed by a stale bitmap. A
-     * restricted sweep must not prune the scan cache: the channels it did not
-     * visit still hold valid APs.
-     */
-    UInt8               scanRestricted;
-    /*
      * A net80211 background scan is in progress: IEEE80211_F_BGSCAN was set by
      * ieee80211_begin_cache_bgscan() (airportd's scan request) and the driver
      * owes it an ieee80211_end_scan() once the sweep is done.

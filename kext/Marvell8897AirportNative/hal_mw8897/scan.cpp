@@ -6,35 +6,25 @@
 
 // scan.c:451,613,982. Share the supported station channel plan across
 // legacy, extended and scheduled scans. DFS channels always stay passive.
-//
-// mask, when not NULL, is airportd's channel bitmap (one bit per channel
-// number, the same layout as Apple80211's scan request). airportd almost
-// always sends a subset - 2 to 6 channels, not the full plan - and sweeping
-// all 38 regardless made every UI scan take 2.8 s, of which 63% is the
-// passive dwell on the 16 DFS channels. Honouring the bitmap is what makes
-// "search for networks" as fast as the firmware allows.
 static UInt32
-mwStaChannels(MwChanParam *out, UInt32 overrideMs, const UInt8 *mask)
+mwStaChannels(MwChanParam *out, UInt32 overrideMs)
 {
     static const UInt8 channels[] = {
         1,2,3,4,5,6,7,8,9,10,11,12,13, 36,40,44,48,52,56,60,64,
         100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165
     };
     static_assert(sizeof(channels) == MwScanMax, "8897 channel plan");
-    UInt32 n = 0;
     for (UInt32 i = 0; i < MwScanMax; ++i) {
         const UInt8 ch = channels[i];
-        if (mask && !(mask[ch / 8] & (1u << (ch % 8)))) continue;
         const bool dfs = (ch >= 52 && ch <= 64) || (ch >= 100 && ch <= 144);
-        out[n].radio_type = ch > 14;
-        out[n].chan_number = ch;
-        out[n].scan_mode = MW8897_DISABLE_CHAN_FILT | MW8897_HIDDEN_SSID_REPORT |
+        out[i].radio_type = ch > 14;
+        out[i].chan_number = ch;
+        out[i].scan_mode = MW8897_DISABLE_CHAN_FILT | MW8897_HIDDEN_SSID_REPORT |
                            (dfs ? MW8897_PASSIVE_SCAN : 0);
-        out[n].min_time = 0;
-        out[n].max_time = (UInt16)((overrideMs ? overrideMs : 40) + (dfs ? 70 : 0));
-        ++n;
+        out[i].min_time = 0;
+        out[i].max_time = (UInt16)((overrideMs ? overrideMs : 40) + (dfs ? 70 : 0));
     }
-    return n;
+    return MwScanMax;
 }
 
 static UInt32
@@ -178,14 +168,6 @@ Marvell8897::hwScan(bool full, UInt32 expectedScanEpoch)
     const UInt64 start = mwAbsMs();
     sta.scanEpoch = sta.session();
     sta.abortScan = 0;
-    /*
-     * airportd sends a channel bitmap with every scan request and almost never
-     * asks for the whole plan (measured on SP4: 2-6 channels). Follow it, but
-     * only while the request is still the live WCL one, so a join or boot sweep
-     * can never be narrowed by a stale bitmap.
-     */
-    fSoftc.scanRestricted =
-        (fSoftc.ic.ic_wcl_scan_requested && fSoftc.ic.ic_wcl_scan_restricted) ? 1u : 0u;
     sta.scan = connected ? (fSoftc.extScanBg ? MwStaScanBg : MwStaScanExt) : MwStaScanLegacy;
     ++fSoftc.scanCount;
     fSoftc.scanSeenCount = fSoftc.scanSsidPendCount = 0;
@@ -208,14 +190,7 @@ bool
 Marvell8897::mwScanLegacy(UInt64 start)
 {
     MwChanParam chans[MwScanMax];
-    UInt32 total = mwStaChannels(chans, fSoftc.scanDwellMs,
-                                 fSoftc.scanRestricted ? fSoftc.ic.ic_wcl_scan_channels : NULL);
-    if (total == 0) {
-        /* The bitmap named no channel this radio can tune: fall back to the
-         * full plan instead of reporting an empty sweep. */
-        fSoftc.scanRestricted = 0;
-        total = mwStaChannels(chans, fSoftc.scanDwellMs, NULL);
-    }
+    const UInt32 total = mwStaChannels(chans, fSoftc.scanDwellMs);
     fSoftc.ic.ic_state = IEEE80211_S_SCAN;
     UInt32 count = 0;
     for (UInt32 pos = 0; pos < total; ) {
@@ -291,15 +266,8 @@ Marvell8897::mwScanCommit(UInt32 count, UInt32 fed, UInt32 channels, UInt64 scan
           count, fed, nodes, withSsid,
           keepLink ? "link kept (ext scan)" : "state left at S_SCAN",
           channels, (unsigned)fSoftc.scanLastMs);
-    if (count > 0 && !fSoftc.scanRestricted) {
+    if (count > 0) {
         mwPruneScanNodes();
-    } else if (count > 0) {
-        /*
-         * Only the channels airportd named were visited; every node on the
-         * other channels is still valid. Pruning here would empty the network
-         * list after a two-channel cache-assisted scan.
-         */
-        MWLOG("scan: restricted sweep, cache kept (channels=%u)", channels);
     } else {
         MWLOG("scan: empty result, keeping the cached AP list (no pruning)");
     }
@@ -312,12 +280,7 @@ Marvell8897::hwScanExt(UInt64 scanT0)
 {
     struct ieee80211com *ic = &fSoftc.ic;
     MwChanParam chans[MwScanMax];
-    UInt32 ci = mwStaChannels(chans, fSoftc.scanDwellMs,
-                              fSoftc.scanRestricted ? ic->ic_wcl_scan_channels : NULL);
-    if (ci == 0) {
-        fSoftc.scanRestricted = 0;
-        ci = mwStaChannels(chans, fSoftc.scanDwellMs, NULL);
-    }
+    const UInt32 ci = mwStaChannels(chans, fSoftc.scanDwellMs);
     ic->ic_flags |= IEEE80211_F_BGSCAN | IEEE80211_F_DISABLE_BG_AUTO_CONNECT;
     fSoftc.extScanLen = 0;
     fSoftc.extScanOverflow = 0;
@@ -552,7 +515,7 @@ Marvell8897::hwScanBg(UInt64 scanT0)
 {
     struct ieee80211com *ic = &fSoftc.ic;
     MwChanParam chans[MwScanMax];
-    const UInt32 ci = mwStaChannels(chans, fSoftc.scanDwellMs, NULL);
+    const UInt32 ci = mwStaChannels(chans, fSoftc.scanDwellMs);
     ic->ic_flags |= IEEE80211_F_BGSCAN | IEEE80211_F_DISABLE_BG_AUTO_CONNECT;
     UInt32 seenReports = fSoftc.bgScanReports;
     const UInt32 seenStops = fSoftc.bgScanStops;
