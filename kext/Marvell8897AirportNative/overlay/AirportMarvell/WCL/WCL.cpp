@@ -341,8 +341,18 @@ IOReturn AirportMarvellSkywalkInterface::beginWCLScan(apple80211ScanRequest *req
     if (ic->ic_state == IEEE80211_S_RUN) {
         ieee80211_begin_cache_bgscan(&ic->ic_if);
         if (!(ic->ic_flags & IEEE80211_F_BGSCAN)) {
-            XYLog("beginWCLScan: bgscan flag refused flags=%08x state=%d mgt=%d\n",
-                  (unsigned)ic->ic_flags, (int)ic->ic_state, (int)ic->ic_mgt_timer);
+            /*
+             * Apple's helper bails out without telling why (state is S_RUN and
+             * ic_mgt_timer is 0 here, so its remaining gate is internal). The
+             * driver only needs the flag to mean "a background scan is owed":
+             * hwScanBg sets and clears the same pair around its own sweep.
+             */
+            XYLog("beginWCLScan: bgscan flag refused flags=%08x state=%d mgt=%d,"
+                  " arming it here\n", (unsigned)ic->ic_flags,
+                  (int)ic->ic_state, (int)ic->ic_mgt_timer);
+            ic->ic_flags |= IEEE80211_F_BGSCAN | IEEE80211_F_DISABLE_BG_AUTO_CONNECT;
+        }
+        if (!(ic->ic_flags & IEEE80211_F_BGSCAN)) {
             mw->mwFinishWclScan(scanGeneration);
             scanGeneration = 0;
             scanPending = false;
