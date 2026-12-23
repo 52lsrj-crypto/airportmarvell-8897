@@ -1410,7 +1410,21 @@ void AirportMarvell::setPowerStateOff()
 {
     XYLog("%s\n", __FUNCTION__);
     pmPowerState = kPowerStateOff;
-    disableAdapter(bsdInterface);
+    /*
+     * ghout31: system sleep must prep the chip, not disable the interface.
+     * V1's setPowerStateOff() (AirportMarvell.cpp) is the only path that
+     * called hwSuspendPrep(), but ci/build.sh excludes that file and compiles
+     * this one, so sleep used to leave the firmware running with the rail cut:
+     * on wake only the boot ROM answered and the machine came back dead
+     * (睡死). hwSuspendPrep() masks the host interrupt, quiesces HostCmd and
+     * drops bus mastering so no DMA crosses the image.
+     *
+     * disableAdapter() is deliberately NOT called: on battery macOS cycles
+     * this device's power state and clearing IFF_UP there left en4 unable to
+     * scan/associate until reboot (measured 2026-10-31, V1 comment).
+     */
+    if (Marvell8897 *hal = marvell())
+        hal->hwSuspendPrep();
     pmPolicyMaker->acknowledgeSetPowerState();
 }
 
@@ -1418,6 +1432,17 @@ void AirportMarvell::setPowerStateOn()
 {
     XYLog("%s\n", __FUNCTION__);
     pmPowerState = kPowerStateOn;
+    /*
+     * ghout31: after hibernation/sleep the rail was cut, so the BAR, firmware
+     * and both rings are gone and only the boot ROM answers. hwResumeInit()
+     * queues the full re-init (BAR restore, firmware re-download, MAC_CONTROL,
+     * ring re-arm) on the service thread; enableAdapter() then brings the
+     * interface up as usual.
+     */
+    if (Marvell8897 *hal = marvell()) {
+        if (!hal->hwResumeInit())
+            XYLog("PM resume init failed; interface left down\n");
+    }
     if (bsdInterface && fHalService) {
         IOReturn ret = enableAdapter(bsdInterface);
         if (ret != kIOReturnSuccess)
