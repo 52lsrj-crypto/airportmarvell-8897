@@ -29,6 +29,7 @@
 #include <HAL/ItlDriverInfo.hpp>
 #include <HAL/ItlDriverController.hpp>
 #include "HostCmd.hpp"
+#include "ScanLifecycle.hpp"
 #include "Pcie.hpp"
 #include <IOKit/IOInterruptEventSource.h>
 #define MW8897_WAKE_FAIL_RESET 3u
@@ -776,6 +777,7 @@ struct mw8897_softc {
     UInt64              extScanHoldUntil;  /* backoff after a failed ext sweep */
     UInt64              lastExtScanMs;
     MwUiScan            uiScan;
+    MwScanLifecycle     scanLife;
 
     UInt32              evtPsAwake;      /* 0x00a EVENT_PS_AWAKE        */
     UInt32              evtPsSleep;      /* 0x00b EVENT_PS_SLEEP        */
@@ -1493,7 +1495,7 @@ private:
     bool   mwStopScheduledScan();
     UInt32 mwParseBss(const UInt8 *data, UInt32 size);
     bool   mwScanLegacy(UInt64 start);
-    bool   hwScan(bool full = true);   /* full = include the passive DFS channels */
+    bool   hwScan(bool full = true, UInt32 expectedScanEpoch = ~0u);   /* full = include the passive DFS channels */
     bool   hwScanExt(UInt64 scanT0);   /* HostCmd 0x0107 sweep, association stays up */
     bool   hwScanBg(UInt64 scanT0);    /* HostCmd 0x006b/0x006c firmware background scan */
     UInt32 mwScanCommit(UInt32 count, UInt32 fed, UInt32 channels, UInt64 scanT0,
@@ -1596,6 +1598,11 @@ private:
     bool   mwRefreshBlocked();
     bool   hwStartRefreshThread();
 public:
+    UInt32 mwBeginWclScan();
+    void mwFinishWclScan(UInt32 ticket);
+    bool mwAcceptWclScan(UInt32 ticket, const MwScanCompletion &event);
+    void mwNotifyScan(bool success);
+    void mwDeferRefresh();
     UInt32 mwBeginUiScan();
     bool mwFinishUiScan(UInt32 id, bool cancel);
 private:

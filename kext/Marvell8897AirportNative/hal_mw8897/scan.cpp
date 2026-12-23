@@ -91,7 +91,7 @@ bool
 Marvell8897::mwScanLive()
 {
     const MwSta &s = fSoftc.sta;
-    return !s.abortScan && !fSoftc.commands.stopped && !fSoftc.radioDegraded &&
+    return fSoftc.scanLife.activeLive() && !s.abortScan && !fSoftc.commands.stopped && !fSoftc.radioDegraded &&
            (!fSoftc.resumeReinit || fSoftc.resumeInitActive) &&
            s.scanEpoch == s.session() &&
            (s.scan == MwStaScanLegacy || (!fSoftc.linkLostPending &&
@@ -144,15 +144,27 @@ Marvell8897::mwStopScheduledScan()
 }
 
 bool
-Marvell8897::hwScan(bool full)
+Marvell8897::hwScan(bool full, UInt32 expectedScanEpoch)
 {
     (void)full;
     MwSta &sta = fSoftc.sta;
     if (sta.scan || (fSoftc.resumeReinit && !fSoftc.resumeInitActive) ||
         fSoftc.radioDegraded || fSoftc.commands.stopped) return false;
+    IOLockLock(fSoftc.cmdLock);
+    const bool refresh = expectedScanEpoch != ~0u;
+    const bool started = (!refresh || fSoftc.scanLife.live(expectedScanEpoch)) &&
+        fSoftc.scanLife.start(refresh);
+    IOLockUnlock(fSoftc.cmdLock);
+    if (!started) { if (refresh) mwDeferRefresh(); return false; }
     const bool connected = fSoftc.assocAid && fSoftc.scanKeepLink && fSoftc.extScanOn;
-    if (!mwStopScheduledScan()) return false;
-    if (!connected && fSoftc.assocAid && !mwDeauthCurrent()) return false;
+    if (!mwStopScheduledScan() ||
+        (!connected && fSoftc.assocAid && !mwDeauthCurrent())) {
+        mwNotifyScan(false);
+        IOLockLock(fSoftc.cmdLock);
+        fSoftc.scanLife.stop();
+        IOLockUnlock(fSoftc.cmdLock);
+        return false;
+    }
     const UInt64 start = mwAbsMs();
     sta.scanEpoch = sta.session();
     sta.abortScan = 0;
@@ -163,7 +175,13 @@ Marvell8897::hwScan(bool full)
                     sta.scan == MwStaScanExt ? hwScanExt(start) : mwScanLegacy(start);
     const bool live = mwScanLive();
     if (!live) ++sta.scanCancelled;
+    // Empty/failed sweeps are terminal too. Keep the historical return value
+    // (APs found) for join decisions; it is not WCL completion status.
+    mwNotifyScan(fSoftc.scanLife.committed);
     sta.scan = MwStaScanIdle;
+    IOLockLock(fSoftc.cmdLock);
+    fSoftc.scanLife.stop();
+    IOLockUnlock(fSoftc.cmdLock);
     mwSignalWork();
     return ok && live;
 }
@@ -212,6 +230,7 @@ UInt32
 Marvell8897::mwScanCommit(UInt32 count, UInt32 fed, UInt32 channels, UInt64 scanT0,
                         bool keepLink)
 {
+    if (!mwScanLive()) return 0;
     struct ieee80211com *ic = &fSoftc.ic;
     ic->ic_flags |= IEEE80211_F_ASCAN;
     fSoftc.scanAps = count;
@@ -252,12 +271,7 @@ Marvell8897::mwScanCommit(UInt32 count, UInt32 fed, UInt32 channels, UInt64 scan
     } else {
         MWLOG("scan: empty result, keeping the cached AP list (no pruning)");
     }
-#ifdef AIRPORT_WCL
-    /* WCL completes a scan only after this event (Intel gets it from end_scan). */
-    MWLOG("scan: firing SCAN_DONE handler=%p", ic->ic_event_handler);
-    if (ic->ic_event_handler)
-        (*ic->ic_event_handler)(ic, IEEE80211_EVT_SCAN_DONE, NULL);
-#endif
+    fSoftc.scanLife.committed = true;
     return count > 0;
 }
 
@@ -677,6 +691,7 @@ Marvell8897::hwRefreshThreadEntry(void *param, wait_result_t code)
     if (self) {
         if (!self->fSoftc.serviceStop) self->hwRefreshTask();
         __atomic_store_n(&self->fSoftc.refreshPending, 0u, __ATOMIC_RELEASE);
+        self->mwSignalWork();
     }
 }
 
@@ -685,7 +700,7 @@ Marvell8897::hwRefreshThreadEntry(void *param, wait_result_t code)
 void
 Marvell8897::mwScheduleScan()
 {
-    if (fSoftc.serviceStop || fSoftc.refreshPending || fSoftc.joinPending || fSoftc.assocPending ||
+    if (!fSoftc.scanLife.open() || fSoftc.serviceStop || fSoftc.refreshPending || fSoftc.joinPending || fSoftc.assocPending ||
         fSoftc.chipGate || fSoftc.sta.scan || fSoftc.sta.controlPending()) return;
     bool bg = (fSoftc.ic.ic_flags & IEEE80211_F_BGSCAN) != 0;
     if (bg && (!fSoftc.assocAid || !fSoftc.extScanOn || fSoftc.scanRefreshOff)) {
@@ -729,14 +744,11 @@ Marvell8897::mwScheduleScan()
          * every service tick, so the flag stayed 1 until an association, which
          * also kept mwSleepAllowed() false for the whole session.
          */
-        if (!fSoftc.refreshWanted) fSoftc.scanWanted = 0;
+        mwDeferRefresh();
         return;
     }
     fSoftc.scanWanted = 0;
-#ifdef AIRPORT_WCL
-    if (fSoftc.ic.ic_wcl_scan_requested)
-        fSoftc.ic.ic_wcl_scan_requested = false;
-#endif
+    // The accepted WCL request is retired only by completion/abort, not queueing.
     if (bg) ++fSoftc.bgReqs;
     if (deferred) MWLOG("refresh: served the deferred scan request");
 }
@@ -775,19 +787,25 @@ Marvell8897::hwRefreshTask()
      * re-checked here - before the firmware scan is issued, which is the point
      * where "release the gate" is still free of consequences.
      */
+    if (!fSoftc.scanLife.queuedLive()) return;
     if (fSoftc.joinPending || fSoftc.assocPending) {
+        mwDeferRefresh();
         MWLOG("refresh: aborted, a join/association is waiting for the chip");
         return;
     }
     const UInt32 gate = mwChipTake(&fSoftc, MW_GATE_REFRESH, 0, "refresh");
     if (gate == 0) {
-        if (fSoftc.assocAid && fSoftc.gateOwner == MW_GATE_TXBA)
-            fSoftc.refreshWanted = 1;
+        mwDeferRefresh();
         MWLOG("refresh: chip busy");
         return;
     }
 
+    if (!fSoftc.scanLife.queuedLive()) {
+        mwChipPut(&fSoftc, gate);
+        return;
+    }
     if (fSoftc.joinPending || fSoftc.assocPending) {
+        mwDeferRefresh();
         mwChipPut(&fSoftc, gate);
         MWLOG("refresh: yielding to a connect in progress (join=%u assoc=%u des=%u)",
               fSoftc.joinPending, fSoftc.assocPending,
@@ -796,16 +814,17 @@ Marvell8897::hwRefreshTask()
     }
     // A BA request or key transition may have arrived since queueing.
     if (mwRefreshBlocked()) {
-        fSoftc.refreshWanted = 1;
+        mwDeferRefresh();
         fSoftc.scanDeferrals++;
         mwChipPut(&fSoftc, gate);
         return;
     }
     const bool connected = (fSoftc.assocAid != 0);
     fSoftc.scanKeepLink = connected && fSoftc.extScanOn;
-    const bool ok = hwScan(false);
+    const bool ok = hwScan(false, fSoftc.scanLife.queuedEpoch);
     fSoftc.scanKeepLink = false;
     mwChipPut(&fSoftc, gate);
+    if (!fSoftc.scanLife.queuedLive()) return;
     if (connected && ok)
         fSoftc.bgScans++;
     /*
@@ -834,6 +853,60 @@ Marvell8897::hwRefreshTask()
               fSoftc.scanAps, (unsigned)fSoftc.scanLastMs, wasBgs ? 1 : 0);
     }
     MWLOG("refresh: scan %s, ic_tree aps=%u", ok ? "ok" : "failed", fSoftc.scanAps);
+}
+
+UInt32
+Marvell8897::mwBeginWclScan()
+{
+    IOLockLock(fSoftc.cmdLock);
+    UInt32 ticket = fSoftc.scanLife.beginRequest();
+    IOLockUnlock(fSoftc.cmdLock);
+    return ticket;
+}
+
+void
+Marvell8897::mwFinishWclScan(UInt32 ticket)
+{
+    IOLockLock(fSoftc.cmdLock);
+    fSoftc.scanLife.finishRequest(ticket);
+    IOLockUnlock(fSoftc.cmdLock);
+}
+
+bool
+Marvell8897::mwAcceptWclScan(UInt32 ticket, const MwScanCompletion &event)
+{
+    IOLockLock(fSoftc.cmdLock);
+    bool accepted = fSoftc.scanLife.accepts(ticket, event);
+    IOLockUnlock(fSoftc.cmdLock);
+    return accepted;
+}
+
+void
+Marvell8897::mwNotifyScan(bool success)
+{
+#ifdef AIRPORT_WCL
+    MwScanCompletion event = {};
+    IOLockLock(fSoftc.cmdLock);
+    bool notify = fSoftc.scanLife.completion(event, success);
+    IOLockUnlock(fSoftc.cmdLock);
+    // handleWCLEvent synchronously hops to the interface gate. Never hold
+    // cmdLock here: off/begin/finish are themselves interface-gated callers.
+    if (notify && fSoftc.ic.ic_event_handler)
+        (*fSoftc.ic.ic_event_handler)(&fSoftc.ic, IEEE80211_EVT_SCAN_DONE, &event);
+#else
+    (void)success;
+#endif
+}
+
+void
+Marvell8897::mwDeferRefresh()
+{
+    IOLockLock(fSoftc.cmdLock);
+    if (fSoftc.scanLife.open() &&
+        (!fSoftc.refreshPending || fSoftc.scanLife.retry()))
+        fSoftc.refreshWanted = 1;
+    IOLockUnlock(fSoftc.cmdLock);
+    mwSignalWork();
 }
 
 UInt32
@@ -938,14 +1011,21 @@ Marvell8897::hwStartRefreshThread()
      * this function, so a directed scan is safe while one is merely preferred.
      */
 
-    fSoftc.refreshPending  = 1;
-    fSoftc.refreshWanted   = 0;
+    IOLockLock(fSoftc.cmdLock);
+    if (fSoftc.refreshPending || !fSoftc.scanLife.queue()) {
+        IOLockUnlock(fSoftc.cmdLock);
+        return false;
+    }
+    fSoftc.refreshPending = 1;
+    fSoftc.refreshWanted = 0;
+    IOLockUnlock(fSoftc.cmdLock);
 
     thread_t th = NULL;
     const kern_return_t kr =
         kernel_thread_start(&Marvell8897::hwRefreshThreadEntry, this, &th);
     if (kr != KERN_SUCCESS || th == NULL) {
-        fSoftc.refreshPending = 0;
+        mwDeferRefresh();
+        __atomic_store_n(&fSoftc.refreshPending, 0u, __ATOMIC_RELEASE);
         MWLOG("refresh: kernel_thread_start failed 0x%x", kr);
         return false;
     }
@@ -994,7 +1074,8 @@ void
 Marvell8897::mwFeedBeacon(const UInt8 *bss, UInt32 len, UInt8 rssi, UInt8 chan,
                         bool hasRsn)
 {
-    if (bss == NULL || len < 19)
+    if (bss == NULL || len < 19 ||
+        (fSoftc.scanLife.active && !mwScanLive()) || !fSoftc.scanLife.open())
         return;
 
     /* Remember it: mwPruneScanNodes() frees every node this list lacks. */
@@ -1115,6 +1196,12 @@ Marvell8897::mwFeedBeacon(const UInt8 *bss, UInt32 len, UInt8 rssi, UInt8 chan,
     }
     const UInt8 useChan = dsChan ? dsChan : (htChan ? htChan : chan);
     rxi.rxi_chan = useChan;
+    if (!fSoftc.scanLife.open() ||
+        (fSoftc.scanLife.active && !mwScanLive())) {
+        mbuf_freem(m);
+        ieee80211_release_node(ic, ni);
+        return;
+    }
     ieee80211_inputm(ifp, m, ni, &rxi, NULL);
     ieee80211_release_node(ic, ni);
 

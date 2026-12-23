@@ -24,7 +24,16 @@ python3 - "$SRC/kext/Marvell8897AirportNative/overlay/AirportMarvell/AirportMarv
 import sys
 src, dst, ver, mark = sys.argv[1:5]
 s = open(src, encoding='utf-8').read()
-s = s.replace('$(MODULE_VERSION)', ver).replace('$(AIRPORTMARVELL_BUILD)', mark)
+values = {
+    'MODULE_VERSION': ver, 'AIRPORTMARVELL_BUILD': mark,
+    'DEVELOPMENT_LANGUAGE': 'English', 'EXECUTABLE_NAME': 'AirportMarvell',
+    'PRODUCT_BUNDLE_IDENTIFIER': 'com.xiufeng-dev.AirportMarvell',
+    'PRODUCT_NAME': 'AirportMarvell', 'PRODUCT_BUNDLE_PACKAGE_TYPE': 'KEXT',
+}
+for key, value in values.items():
+    s = s.replace('$(' + key + ')', value)
+if '$(' in s:
+    raise SystemExit('Unresolved Info.plist build variable')
 open(dst, 'w', encoding='utf-8').write(s)
 PY
 plutil -lint "$WORK/Info.plist" || exit 1

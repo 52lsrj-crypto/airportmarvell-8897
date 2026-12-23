@@ -420,6 +420,11 @@ Marvell8897::enable(IONetworkInterface *netif)
         MWLOG("enable: refused, net80211 not attached yet");
         return kIOReturnNotReady;
     }
+    IOLockLock(fSoftc.cmdLock);
+    const bool wasClosed = !fSoftc.scanLife.open();
+    fSoftc.scanLife.enable();
+    fSoftc.enabled = true;
+    IOLockUnlock(fSoftc.cmdLock);
     if (ifp->if_flags & IFF_UP) {
         /* The WCL scan/join paths gate on IFF_RUNNING (see iwx_init in the
          * Intel HAL); set it here too so an already-up interface can scan. */
@@ -430,6 +435,16 @@ Marvell8897::enable(IONetworkInterface *netif)
     ifp->if_flags |= (IFF_UP | IFF_RUNNING);
     fSoftc.enabled = true;
     fSoftc.ifEnables++;
+#ifdef AIRPORT_WCL
+    // disable publishes unavailable. A warm reopen does not run init.cpp,
+    // so explicitly restore availability, once per off/on transition.
+    if (wasClosed && fSoftc.radioUp && !fSoftc.radioDegraded &&
+        fSoftc.ic.ic_event_handler)
+        (*fSoftc.ic.ic_event_handler)(&fSoftc.ic, IEEE80211_EVT_DRIVER_READY, NULL);
+#else
+    (void)wasClosed;
+#endif
+    mwSignalWork();
     mwPublishStatus();
 
     if (!fSoftc.radioUp && !fSoftc.radioDegraded && fSoftc.scanThread == NULL) {
@@ -461,7 +476,30 @@ Marvell8897::disable(IONetworkInterface *netif)
         return kIOReturnNotReady;
     }
     ifp->if_flags &= ~(IFF_UP | IFF_RUNNING);
+    IOLockLock(fSoftc.cmdLock);
     fSoftc.enabled = false;
+    fSoftc.scanLife.disable();
+    fSoftc.scanWanted = fSoftc.refreshWanted = 0;
+    fSoftc.bgScanPending = 0;
+    fSoftc.ic.ic_wcl_scan_requested = false;
+    fSoftc.ic.ic_flags &= ~(IEEE80211_F_BGSCAN | IEEE80211_F_DISABLE_BG_AUTO_CONNECT);
+    // Do not change sta.epoch, release chipGate or wait for refreshPending.
+    // Cancel only pending scan commands; a posted DMA exchange must drain
+    // normally, without fencing/cancelling unrelated association commands.
+    MwCmdQueue &q = fSoftc.commands;
+    for (UInt32 i = 0; i < q.count; ) {
+        MwCmdNode *n = q.pending[i];
+        if (!n->scan) { ++i; continue; }
+        q.cancel(*n);
+        IOLockWakeup(fSoftc.cmdLock, n, false);
+    }
+    IOLockWakeup(fSoftc.cmdLock, &fSoftc.sta.scan, false);
+    IOLockUnlock(fSoftc.cmdLock);
+    mwSignalWork();
+#ifdef AIRPORT_WCL
+    if (fSoftc.ic.ic_event_handler)
+        (*fSoftc.ic.ic_event_handler)(&fSoftc.ic, IEEE80211_EVT_DRIVER_STOPPED, NULL);
+#endif
     fSoftc.ifDisables++;
     mwPublishStatus();
     MWLOG("disable: IFF_UP cleared (netif=%p)", netif);

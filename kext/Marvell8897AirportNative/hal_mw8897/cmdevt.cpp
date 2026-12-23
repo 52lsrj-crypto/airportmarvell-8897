@@ -114,10 +114,14 @@ Marvell8897::hwSendCommand(UInt16 cmd, UInt16 action, UInt16 bodyLen,
     node.urgent = (cmd == HOSTCMD_PS_MODE_ENH && fSoftc.psState != MW_PS_AWAKE &&
                    (op == DisPs || op == DisAutoPs)) ||
                   (cmd == HOSTCMD_HS_CFG_ENH && op == HsActivate);
-    node.scan = cmd == HOSTCMD_802_11_SCAN || cmd == HOSTCMD_802_11_SCAN_EXT;
+    node.scan = cmd == HOSTCMD_802_11_SCAN || cmd == HOSTCMD_802_11_SCAN_EXT ||
+        cmd == HOSTCMD_802_11_BG_SCAN_QUERY ||
+        (cmd == HOSTCMD_802_11_BG_SCAN_CONFIG && fSoftc.scanLife.active);
     MwCmdQueue &q = fSoftc.commands;
     IOLockLock(lock);
-    if ((fSoftc.serviceStop && fSoftc.serviceThread) ||
+    node.scanEpoch = fSoftc.scanLife.activeEpoch;
+    if ((node.scan && !fSoftc.scanLife.live(node.scanEpoch)) ||
+        (fSoftc.serviceStop && fSoftc.serviceThread) ||
         (cmd == HOSTCMD_PS_MODE_ENH && action == MwSleepConfirm && q.busy()) ||
         !q.enqueue(node)) {
         IOLockUnlock(lock);
@@ -154,7 +158,8 @@ Marvell8897::hwSendCommand(UInt16 cmd, UInt16 action, UInt16 bodyLen,
     }
     if (q.current == &node) mwAbortLocked();
     else if (q.cancel(node)) ++q.queueTimeouts;
-    const bool ok = node.ok && node.state == MwCmdFinished && epoch == fSoftc.sta.session();
+    const bool ok = node.ok && node.state == MwCmdFinished && epoch == fSoftc.sta.session() &&
+        (!node.scan || fSoftc.scanLife.live(node.scanEpoch));
     if (ok) {
         *respSize = reply.length();
         *result = reply.result();
@@ -219,7 +224,8 @@ Marvell8897::mwPostCommand(MwCmdNode &n)
             mwPsSetState(MW_PS_AWAKE, "command wake");
     }
     if (q.stopped || (fSoftc.resumeReinit && !fSoftc.resumeInitActive)) return false;
-    if (n.epoch != fSoftc.sta.session()) return false;
+    if (n.epoch != fSoftc.sta.session() ||
+        (n.scan && !fSoftc.scanLife.live(n.scanEpoch))) return false;
     // cmdevt.c:1120. The last IRQ snapshot may have supplied RX or
     // woken the card between PS admission and posting the confirmation.
     if (n.tag.id == HOSTCMD_PS_MODE_ENH && n.action == MwSleepConfirm &&

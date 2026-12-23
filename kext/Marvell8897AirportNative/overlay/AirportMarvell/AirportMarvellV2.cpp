@@ -1418,6 +1418,11 @@ void AirportMarvell::setPowerStateOn()
 {
     XYLog("%s\n", __FUNCTION__);
     pmPowerState = kPowerStateOn;
+    if (bsdInterface && fHalService) {
+        IOReturn ret = enableAdapter(bsdInterface);
+        if (ret != kIOReturnSuccess)
+            XYLog("PM enableAdapter failed: 0x%x\n", ret);
+    }
     pmPolicyMaker->acknowledgeSetPowerState();
 }
 

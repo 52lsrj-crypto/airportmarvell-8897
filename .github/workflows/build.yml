@@ -25,8 +25,18 @@ jobs:
           xcodebuild -version
           xcrun --show-sdk-path
 
+      - name: Scan lifecycle regression tests
+        run: |
+          set -euo pipefail
+          bash tests/run_scan_lifecycle.sh
+
       - name: Build
+        env:
+          MARK: _20261223-scan-lifecycle
         run: bash ci/build.sh
+
+      - name: Verify exact built bundle
+        run: python3 ci/verify_bundle.py out/AirportMarvell-Sequoia11-patched.zip _20261223-scan-lifecycle
 
       - uses: actions/upload-artifact@v4
         with:

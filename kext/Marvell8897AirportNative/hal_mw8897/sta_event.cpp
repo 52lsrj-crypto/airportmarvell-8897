@@ -240,15 +240,18 @@ Marvell8897::hwPollEventsOwned(bool notified)
          * hwSendCommand's wait loop, so parsing and mwFeedBeacon stay on the
          * refresh thread.
          */
-        if (eid == MW8897_EVENT_BG_SCAN_REPORT && fSoftc.bgScanActive) {
+        if (eid == MW8897_EVENT_BG_SCAN_REPORT && fSoftc.bgScanActive &&
+            fSoftc.scanLife.activeLive()) {
             fSoftc.bgScanReports++;
             MWLOG("scan: bg scan report event (len=%u)", len);
         }
-        if (eid == MW8897_EVENT_BG_SCAN_STOPPED && fSoftc.bgScanActive) {
+        if (eid == MW8897_EVENT_BG_SCAN_STOPPED && fSoftc.bgScanActive &&
+            fSoftc.scanLife.activeLive()) {
             fSoftc.bgScanStops++;
             MWLOG("scan: bg scan stopped event (len=%u)", len);
         }
-        if (eid == MW8897_EVENT_EXT_SCAN && fSoftc.extScanActive) {
+        if (eid == MW8897_EVENT_EXT_SCAN && fSoftc.extScanActive &&
+            fSoftc.scanLife.activeLive()) {
             const UInt32 plen = (len > 8) ? (UInt32)(len - 8) : 0;
             if (plen >= 7) {
                 const UInt8 *ep = buf + 8;

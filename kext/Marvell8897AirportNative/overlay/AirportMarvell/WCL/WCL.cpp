@@ -10,6 +10,7 @@
 #ifdef AIRPORT_WCL
 #include "../AirportMarvellV2.hpp"
 #include "../AirportMarvellSkywalkInterface.hpp"
+#include <HAL/Marvell8897.hpp>
 #include <kern/thread_call.h>
 #include <kern/clock.h>
 #include <net80211/ieee80211_node.h>
@@ -318,14 +319,18 @@ IOReturn AirportMarvellSkywalkInterface::beginWCLScan(apple80211ScanRequest *req
         if (!usable)
             return kIOReturnUnsupported;
     }
+    auto mw = OSDynamicCast(Marvell8897, fHalService);
+    if (!mw) return kIOReturnUnsupported;
+    scanGeneration = mw->mwBeginWclScan();
+    if (!scanGeneration) return kIOReturnBusy;
     scanPending = true;
     scanCompleted = false;
+    scanCompletionStatus = kIOReturnTimeout;
     XYLog("beginWCLScan state=%d type=%u ssidLen=%u chans=%u mask=%02x%02x%02x%02x%02x\n", (int)ic->ic_state,
           (unsigned)scan.type, (unsigned)scan.ssidLength, (unsigned)scan.channelCount,
           scan.channels[4], scan.channels[3], scan.channels[2], scan.channels[1], scan.channels[0]);
-    scanSkipCompletion = ic->ic_state == IEEE80211_S_SCAN &&
-        ((scan.type != 2 && scan.ssidLength != 0) ||
-         ic->ic_wcl_scan_ssid_length != 0 || ic->ic_des_esslen != 0);
+    // A pre-existing join/boot sweep owns its original ticket (possibly 0).
+    // Queue a fresh sweep instead of guessing how many SCAN_DONE to discard.
     ic->ic_wcl_scan_requested = true;
     ic->ic_wcl_scan_active = scan.type != 2;
     ic->ic_wcl_scan_ssid_length = scan.type == 2 ? 0 : scan.ssidLength;
@@ -336,6 +341,8 @@ IOReturn AirportMarvellSkywalkInterface::beginWCLScan(apple80211ScanRequest *req
     if (ic->ic_state == IEEE80211_S_RUN) {
         ieee80211_begin_cache_bgscan(&ic->ic_if);
         if (!(ic->ic_flags & IEEE80211_F_BGSCAN)) {
+            mw->mwFinishWclScan(scanGeneration);
+            scanGeneration = 0;
             scanPending = false;
             ic->ic_wcl_scan_requested = false;
             scanSource->cancelTimeout();
@@ -344,12 +351,15 @@ IOReturn AirportMarvellSkywalkInterface::beginWCLScan(apple80211ScanRequest *req
     } else if (ic->ic_state != IEEE80211_S_SCAN) {
         int error = ic->ic_newstate(ic, IEEE80211_S_SCAN, -1);
         if (error) {
+            mw->mwFinishWclScan(scanGeneration);
+            scanGeneration = 0;
             scanPending = false;
             ic->ic_wcl_scan_requested = false;
             scanSource->cancelTimeout();
             return kIOReturnError;
         }
     }
+    mw->mwDeferRefresh();
     return kIOReturnSuccess;
 }
 
@@ -357,6 +367,9 @@ void AirportMarvellSkywalkInterface::finishWCLScan(IOReturn status)
 {
     if (!scanPending)
         return;
+    if (auto mw = OSDynamicCast(Marvell8897, fHalService))
+        mw->mwFinishWclScan(scanGeneration);
+    scanGeneration = 0;
     scanPending = false;
     scanCompleted = false;
     scanSource->cancelTimeout();
@@ -367,7 +380,7 @@ void AirportMarvellSkywalkInterface::finishWCLScan(IOReturn status)
 void AirportMarvellSkywalkInterface::completeWCLScan()
 {
     if (!wclStopping)
-        finishWCLScan(scanCompleted ? kIOReturnSuccess : kIOReturnTimeout);
+        finishWCLScan(scanCompleted ? scanCompletionStatus : kIOReturnTimeout);
 }
 
 void AirportMarvellSkywalkInterface::publishWCLBeacon(const ieee80211_node *node, const uint8_t *ies, size_t length)
@@ -876,17 +889,17 @@ void AirportMarvellSkywalkInterface::handleWCLEvent(int code, void *data)
             }
             break;
         }
-        case IEEE80211_EVT_SCAN_DONE:
-            XYLog("WCL SCAN_DONE pending=%d skip=%d\n", (int)scanPending, (int)scanSkipCompletion);
-            if (scanPending) {
-                if (scanSkipCompletion)
-                    scanSkipCompletion = false;
-                else {
-                    scanCompleted = true;
-                    scanSource->setTimeoutMS(0);
-                }
+        case IEEE80211_EVT_SCAN_DONE: {
+            auto event = static_cast<const MwScanCompletion *>(data);
+            auto mw = OSDynamicCast(Marvell8897, fHalService);
+            if (scanPending && event && mw &&
+                mw->mwAcceptWclScan(scanGeneration, *event)) {
+                scanCompletionStatus = event->success ? kIOReturnSuccess : kIOReturnError;
+                scanCompleted = true;
+                scanSource->setTimeoutMS(0);
             }
             break;
+        }
         case IEEE80211_EVT_STA_ASSOC_DONE:
             if (joinPending && !assocNotified) {
                 AirportWCL::AssociationEvent event = {};

@@ -119,7 +119,7 @@ struct MwCmdNode {
     // The submitting frame stays asleep until detach from both queue and
     // current. All accesses to the node and its reply are under cmdLock.
     MwCmdReply *reply;
-    UInt32 epoch;
+    UInt32 epoch, scanEpoch;
     UInt64 started, expires;
     bool posted, ok;
 };
