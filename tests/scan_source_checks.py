@@ -15,6 +15,13 @@ checks = {
     'empty sweep terminal': 'mwNotifyScan(fSoftc.scanLife.committed);' in scan,
     'retry preserved': 'mwDeferRefresh();' in scan,
     'PM-on actually enables': 'enableAdapter(bsdInterface);' in v2[v2.index('void AirportMarvell::setPowerStateOn()'):],
+    'channel bitmap filter present': 'if (mask && !(mask[ch / 8] & (1u << (ch % 8)))) continue;' in scan,
+    'restricted flag from live request': 'fSoftc.ic.ic_wcl_scan_requested && fSoftc.ic.ic_wcl_scan_restricted' in scan,
+    'legacy scan follows bitmap': 'fSoftc.scanRestricted ? fSoftc.ic.ic_wcl_scan_channels : NULL' in scan,
+    'ext scan follows bitmap': 'fSoftc.scanRestricted ? ic->ic_wcl_scan_channels : NULL' in scan,
+    'scheduled scan stays full': 'mwStaChannels(chans, fSoftc.scanDwellMs, NULL)' in scan,
+    'restricted sweep keeps cache': 'if (count > 0 && !fSoftc.scanRestricted) {' in scan,
+    'empty bitmap falls back to full plan': scan.count('fSoftc.scanRestricted = 0;') >= 2,
 }
 for name, ok in checks.items():
     if not ok:
