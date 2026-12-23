@@ -770,7 +770,33 @@ void
 Marvell8897::mwScheduleScan()
 {
     if (!fSoftc.scanLife.open() || fSoftc.serviceStop || fSoftc.refreshPending || fSoftc.joinPending || fSoftc.assocPending ||
-        fSoftc.chipGate || fSoftc.sta.scan || fSoftc.sta.controlPending()) return;
+        fSoftc.chipGate || fSoftc.sta.scan || fSoftc.sta.controlPending()) {
+        /*
+         * Diagnostic: an accepted WCL scan request dies here when one of these
+         * latches is stuck. Log which one, at most one line per 5 s per reason.
+         */
+        static UInt64 lastMs;
+        static UInt32 lastWhy;
+        const UInt64 now = mwAbsMs();
+        const UInt32 why = !fSoftc.scanLife.open() ? 1u : fSoftc.serviceStop ? 2u :
+            fSoftc.refreshPending ? 3u : (fSoftc.joinPending || fSoftc.assocPending) ? 4u :
+            fSoftc.chipGate ? 5u : fSoftc.sta.scan ? 6u : 7u;
+        if (why != lastWhy || now - lastMs >= 5000) {
+            lastWhy = why;
+            lastMs = now;
+            MWLOG("sched: blocked why=%u open=%u stop=%u rPending=%u join=%u assoc=%u "
+                  "gate=%u staScan=%u ctl=%u wanted=%u/%u wcl=%u state=%u",
+                  (unsigned)why, fSoftc.scanLife.open() ? 1u : 0u,
+                  fSoftc.serviceStop ? 1u : 0u, (unsigned)fSoftc.refreshPending,
+                  fSoftc.joinPending ? 1u : 0u, fSoftc.assocPending ? 1u : 0u,
+                  fSoftc.chipGate ? 1u : 0u, (unsigned)fSoftc.sta.scan,
+                  fSoftc.sta.controlPending() ? 1u : 0u, (unsigned)fSoftc.scanWanted,
+                  (unsigned)fSoftc.refreshWanted,
+                  fSoftc.ic.ic_wcl_scan_requested ? 1u : 0u,
+                  (unsigned)fSoftc.ic.ic_state);
+        }
+        return;
+    }
     bool bg = (fSoftc.ic.ic_flags & IEEE80211_F_BGSCAN) != 0;
     if (bg && (!fSoftc.assocAid || !fSoftc.extScanOn || fSoftc.scanRefreshOff)) {
         fSoftc.ic.ic_flags &= ~IEEE80211_F_BGSCAN;
@@ -856,7 +882,11 @@ Marvell8897::hwRefreshTask()
      * re-checked here - before the firmware scan is issued, which is the point
      * where "release the gate" is still free of consequences.
      */
-    if (!fSoftc.scanLife.queuedLive()) return;
+    if (!fSoftc.scanLife.queuedLive()) {
+        MWLOG("refresh: worker dropped, queue ticket stale (epoch=%u queued=%u)",
+              fSoftc.scanLife.currentEpoch(), fSoftc.scanLife.queuedEpoch);
+        return;
+    }
     if (fSoftc.joinPending || fSoftc.assocPending) {
         mwDeferRefresh();
         MWLOG("refresh: aborted, a join/association is waiting for the chip");
