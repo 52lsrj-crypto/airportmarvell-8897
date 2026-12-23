@@ -204,24 +204,6 @@ Marvell8897::hwScan(bool full, UInt32 expectedScanEpoch)
     return ok && live;
 }
 
-/*
- * Is the network airportd currently wants to join part of the scan cache?
- * A wildcard scan (ic_des_esslen == 0) has nothing to verify.
- */
-bool
-Marvell8897::mwScanHasDesiredSsid()
-{
-    struct ieee80211com *ic = &fSoftc.ic;
-    if (!ic->ic_des_esslen) return true;
-    struct ieee80211_node *ni;
-    RB_FOREACH(ni, ieee80211_tree, &ic->ic_tree) {
-        if (ni->ni_esslen == ic->ic_des_esslen &&
-            memcmp(ni->ni_essid, ic->ic_des_essid, ni->ni_esslen) == 0)
-            return true;
-    }
-    return false;
-}
-
 bool
 Marvell8897::mwScanLegacy(UInt64 start)
 {
@@ -236,46 +218,29 @@ Marvell8897::mwScanLegacy(UInt64 start)
     }
     fSoftc.ic.ic_state = IEEE80211_S_SCAN;
     UInt32 count = 0;
-    /*
-     * A restricted sweep is only trusted while it actually answers the
-     * question airportd asked. airportd's bitmap is a hint built from its own
-     * cache, not a promise: at boot, or after the cache was cleared, the two
-     * channels it names can easily be the wrong ones, and a sweep that missed
-     * the desired network must not decide the join. Fall back to the full
-     * 38-channel plan exactly once in that case.
-     */
-    for (UInt32 pass = 0; pass < 2; ++pass) {
-        count = 0;
-        for (UInt32 pos = 0; pos < total; ) {
-            if (!mwScanLive() || mwAbsMs() - start >= MwCmdWaitMs) return false;
-            const UInt32 n = mwStaChunk(chans + pos, total - pos, MwScanDefault);
-            if (!n) return false;
-            UInt8 body[sizeof(MwScanCmd) + 10 + MwScanDefault * sizeof(MwChanParam)] = {};
-            ((MwScanCmd *)body)->bss_mode = 1;
-            MwTlvHdr *probe = (MwTlvHdr *)(body + sizeof(MwScanCmd));
-            probe->type = MW8897_TLV_TYPE_NUMPROBES;
-            probe->len = 2;
-            const UInt16 probes = MW8897_SCAN_PROBES;
-            memcpy(probe + 1, &probes, 2);
-            MwTlvHdr *list = (MwTlvHdr *)(body + sizeof(MwScanCmd) + 6);
-            list->type = MW8897_TLV_TYPE_CHANLIST;
-            list->len = (UInt16)(n * sizeof(MwChanParam));
-            memcpy(list + 1, chans + pos, list->len);
-            MwCmdReply reply;
-            UInt16 size, result;
-            if (!hwSendCommand(HOSTCMD_802_11_SCAN, 1, sizeof(MwScanCmd) + 10 + list->len,
-                               body, MwCmdTimeoutMs, reply, &size, &result) ||
-                result || !mwScanLive()) return false;
-            count += mwParseBss(reply.data(), size);
-            ++fSoftc.sta.scanChunks;
-            pos += n;
-        }
-        if (!fSoftc.scanRestricted) break;
-        if (count > 0 && mwScanHasDesiredSsid()) break;
-        MWLOG("scan: restricted sweep (%u ch, %u APs) missed the desired network, "
-              "repeating with the full plan", (unsigned)total, (unsigned)count);
-        fSoftc.scanRestricted = 0;
-        total = mwStaChannels(chans, fSoftc.scanDwellMs, NULL);
+    for (UInt32 pos = 0; pos < total; ) {
+        if (!mwScanLive() || mwAbsMs() - start >= MwCmdWaitMs) return false;
+        const UInt32 n = mwStaChunk(chans + pos, total - pos, MwScanDefault);
+        if (!n) return false;
+        UInt8 body[sizeof(MwScanCmd) + 10 + MwScanDefault * sizeof(MwChanParam)] = {};
+        ((MwScanCmd *)body)->bss_mode = 1;
+        MwTlvHdr *probe = (MwTlvHdr *)(body + sizeof(MwScanCmd));
+        probe->type = MW8897_TLV_TYPE_NUMPROBES;
+        probe->len = 2;
+        const UInt16 probes = MW8897_SCAN_PROBES;
+        memcpy(probe + 1, &probes, 2);
+        MwTlvHdr *list = (MwTlvHdr *)(body + sizeof(MwScanCmd) + 6);
+        list->type = MW8897_TLV_TYPE_CHANLIST;
+        list->len = (UInt16)(n * sizeof(MwChanParam));
+        memcpy(list + 1, chans + pos, list->len);
+        MwCmdReply reply;
+        UInt16 size, result;
+        if (!hwSendCommand(HOSTCMD_802_11_SCAN, 1, sizeof(MwScanCmd) + 10 + list->len,
+                           body, MwCmdTimeoutMs, reply, &size, &result) ||
+            result || !mwScanLive()) return false;
+        count += mwParseBss(reply.data(), size);
+        ++fSoftc.sta.scanChunks;
+        pos += n;
     }
     return mwScanCommit(count, count, total, start, false) != 0;
 }

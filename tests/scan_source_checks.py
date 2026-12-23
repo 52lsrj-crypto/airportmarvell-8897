@@ -21,9 +21,7 @@ checks = {
     'ext scan follows bitmap': 'fSoftc.scanRestricted ? ic->ic_wcl_scan_channels : NULL' in scan,
     'scheduled scan stays full': 'mwStaChannels(chans, fSoftc.scanDwellMs, NULL)' in scan,
     'restricted sweep keeps cache': 'if (count > 0 && !fSoftc.scanRestricted) {' in scan,
-    'empty bitmap falls back to full plan': scan.count('fSoftc.scanRestricted = 0;') >= 3,
-    'missed desired network retries full plan': 'if (count > 0 && mwScanHasDesiredSsid()) break;' in scan,
-    'desired ssid probe walks scan cache': 'RB_FOREACH(ni, ieee80211_tree, &ic->ic_tree) {' in scan,
+    'empty bitmap falls back to full plan': scan.count('fSoftc.scanRestricted = 0;') >= 2,
 }
 for name, ok in checks.items():
     if not ok:
