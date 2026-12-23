@@ -293,6 +293,16 @@ void
 Marvell8897::detach(IOPCIDevice *device)
 {
     (void)device;
+    /*
+     * ghout30: tear down the MSI event source FIRST. Every branch below can
+     * return early (radio worker still exiting, service thread still busy,
+     * HostCmd still active) while the overlay still calls releaseAll() on the
+     * HAL, which frees this object. An IOInterruptEventSource left in the
+     * workloop then fires with a freed/NULL owner -> page fault in
+     * IOInterruptEventSource::checkForWork (CR2=0, RDI=0), seen 3x on
+     * 2026-12-23 ~15-22 min after boot. mwDetachInterrupt() is idempotent.
+     */
+    mwDetachInterrupt();
     fSoftc.scanStop = true;
     if (fSoftc.scanThread) {
         // Stop the publication worker before detaching its interface.
@@ -324,7 +334,7 @@ Marvell8897::detach(IOPCIDevice *device)
     const bool svcExited = hwStopServiceThread();
     if (!svcExited) return;
     mwStaSession(NULL);
-    mwDetachInterrupt();
+    /* MSI source was already detached at the top of detach() (ghout30). */
 
     if (svcExited && fSoftc.radioUp && fSoftc.assocAid != 0) {
         MwDeauthCmd da;
@@ -510,6 +520,20 @@ void
 Marvell8897::free()
 {
     MWLOG("free");
+    /*
+     * ghout30: last line of defence. If any detach() path returned early while
+     * the MSI event source was still registered, the workloop would keep a
+     * source pointing at this (now freed) object. Disable and remove it here
+     * so no interrupt can be delivered after free().
+     */
+    if (fSoftc.msi) {
+        MWLOG("free: MSI source still attached, detaching");
+        fSoftc.msi->disable();
+        if (getMainWorkLoop() != NULL)
+            getMainWorkLoop()->removeEventSource(fSoftc.msi);
+        fSoftc.msi->release();
+        fSoftc.msi = NULL;
+    }
     if (fSoftc.cmdLock) {
         IOLockFree(fSoftc.cmdLock);
         fSoftc.cmdLock = NULL;
