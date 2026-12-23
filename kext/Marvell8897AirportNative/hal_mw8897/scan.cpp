@@ -310,7 +310,7 @@ Marvell8897::mwScanCommit(UInt32 count, UInt32 fed, UInt32 channels, UInt64 scan
         nodes++;
         if (ni->ni_esslen)
             withSsid++;
-        if (nodes <= 6) {
+        if (nodes <= 6 && fSoftc.apDump) {
             MWLOG("scan: node%u essid=\"%.*s\" chan=%u rssi=%d esslen=%u",
                   nodes, (int)ni->ni_esslen, (const char *)ni->ni_essid,
                   ieee80211_chan2ieee(ic, ni->ni_chan), (int)ni->ni_rssi,
@@ -541,11 +541,12 @@ Marvell8897::hwScanExt(UInt64 scanT0)
                 r -= 2 + l;
             }
             ssid[slen] = 0;
-            MWLOG("scan: AP%u \"%s\" %02x:%02x:%02x:%02x:%02x:%02x rssi=-%u band=%u chan=%u rsn=%u ht=%u vht=%u/%u",
-                  count, ssid, bssid[0], bssid[1], bssid[2], bssid[3], bssid[4],
-                  bssid[5], (unsigned)mag, (unsigned)(chan > 14 ? 1 : 0),
-                  (unsigned)chan, hasRsn ? 1 : 0, hasHtcap ? 1 : 0,
-                  hasVhtcap ? 1 : 0, hasVhtop ? 1 : 0);
+            if (fSoftc.apDump)
+                MWLOG("scan: AP%u \"%s\" %02x:%02x:%02x:%02x:%02x:%02x rssi=-%u band=%u chan=%u rsn=%u ht=%u vht=%u/%u",
+                      count, ssid, bssid[0], bssid[1], bssid[2], bssid[3], bssid[4],
+                      bssid[5], (unsigned)mag, (unsigned)(chan > 14 ? 1 : 0),
+                      (unsigned)chan, hasRsn ? 1 : 0, hasHtcap ? 1 : 0,
+                      hasVhtcap ? 1 : 0, hasVhtop ? 1 : 0);
             mwFeedBeacon(desc, 19 + ielen, (UInt8)mag, chan, hasRsn);
             fed++;
             count++;

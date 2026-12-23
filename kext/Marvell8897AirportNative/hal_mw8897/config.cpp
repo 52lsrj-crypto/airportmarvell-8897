@@ -163,7 +163,7 @@ Marvell8897::mwReReadBootArgs()
      * gap between two connected sweeps (airportd polls scans, and a sweep must
      * not turn into back-to-back off-channel time while traffic flows).
      */
-    UInt32 scanExt = 2, scanGapMs = 2000, scanChunk = 38;   /* 2 = BG_SCAN (default) */
+    UInt32 scanExt = 2, scanGapMs = 2000, scanChunk = 38, apDump = 0;   /* 2 = BG_SCAN (default) */
     UInt32 scanBgInterval = 1000;  /* on-demand refresh: 1 s period is accepted by this fw */
 
     UInt32 hs = 0, hsSuspend = 0, autoDs = 0, psMode = 0, uapsd = 0;
@@ -269,6 +269,7 @@ Marvell8897::mwReReadBootArgs()
         scanExt     = mwTuneValue(tune, "scan_ext", scanExt);
         scanGapMs   = mwTuneValue(tune, "scan_gap_ms", scanGapMs);
         scanChunk   = mwTuneValue(tune, "scan_chunk", scanChunk);
+        apDump      = mwTuneValue(tune, "apdump", apDump);
         scanBgInterval = mwTuneValue(tune, "scan_bg_interval", scanBgInterval);
         /* P7: every feature has its own key and stays off unless asked for. */
         hs          = mwTuneValue(tune, "hs", hs);
@@ -369,6 +370,7 @@ Marvell8897::mwReReadBootArgs()
     fSoftc.linkPeriodMs   = (rssiMs <= 3600000u) ? rssiMs : 2000u;
     fSoftc.linkLastMs     = 0;
     fSoftc.scanRefreshOff = (scanRefresh == 0) ? 1u : 0u;
+    fSoftc.apDump         = (apDump != 0) ? 1u : 0u;
     fSoftc.extScanOn      = (scanExt != 0) ? 1u : 0u;
     fSoftc.extScanBg      = (scanExt == 2u) ? 1u : 0u;
     fSoftc.extScanGapMs   = (scanGapMs <= 60000u) ? scanGapMs : 2000u;

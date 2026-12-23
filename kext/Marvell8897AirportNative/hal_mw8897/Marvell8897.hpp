@@ -748,6 +748,7 @@ struct mw8897_softc {
     volatile bool       scanExited;
 
     UInt32              scanRefreshOff;
+    UInt32              apDump;         /* tune apdump: per-AP scan log lines */
     /*
      * Connected scan (HostCmd 0x0107, mwifiex ext_scan): the one scan API on
      * this chip that is meant to run with a station associated. It differs from
