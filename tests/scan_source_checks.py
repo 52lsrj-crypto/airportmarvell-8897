@@ -15,6 +15,13 @@ checks = {
     'empty sweep terminal': 'mwNotifyScan(fSoftc.scanLife.committed);' in scan,
     'retry preserved': 'mwDeferRefresh();' in scan,
     'PM-on actually enables': 'enableAdapter(bsdInterface);' in v2[v2.index('void AirportMarvell::setPowerStateOn()'):],
+    'legacy sweep is two-stage': 'MwPlanNoDfs);' in scan and 'MwPlanDfsOnly);' in scan,
+    'dfs pass only when needed': 'if (count == 0 || !mwScanHasDesiredSsid()) {' in scan,
+    'dfs plan keeps passive dwell': 'dfs ? MW8897_PASSIVE_SCAN : 0' in scan,
+    'ext and bg keep the full plan': scan.count('mwStaChannels(chans, fSoftc.scanDwellMs)') == 2,
+    'sweep helper used once per plan': 'mwSweepChans(chans, total, start, &count)' in scan and 'mwSweepChans(chans, nd, start, &more)' in scan,
+    'no airportd bitmap override': 'ic_wcl_scan_channels' not in scan,
+    'prune still runs on every commit': 'if (count > 0) {' in scan,
 }
 for name, ok in checks.items():
     if not ok:

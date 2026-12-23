@@ -1495,6 +1495,8 @@ private:
     bool   mwStopScheduledScan();
     UInt32 mwParseBss(const UInt8 *data, UInt32 size);
     bool   mwScanLegacy(UInt64 start);
+    bool   mwSweepChans(const MwChanParam *chans, UInt32 total, UInt64 start, UInt32 *found);
+    bool   mwScanHasDesiredSsid();
     bool   hwScan(bool full = true, UInt32 expectedScanEpoch = ~0u);   /* full = include the passive DFS channels */
     bool   hwScanExt(UInt64 scanT0);   /* HostCmd 0x0107 sweep, association stays up */
     bool   hwScanBg(UInt64 scanT0);    /* HostCmd 0x006b/0x006c firmware background scan */

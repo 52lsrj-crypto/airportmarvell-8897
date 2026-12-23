@@ -6,25 +6,40 @@
 
 // scan.c:451,613,982. Share the supported station channel plan across
 // legacy, extended and scheduled scans. DFS channels always stay passive.
+//
+// The 16 passive DFS channels cost 110 ms each and are 63% of a full 2.8 s
+// sweep, while almost no AP here lives on one. MwPlanNoDfs / MwPlanDfsOnly
+// let the legacy scan split the sweep in two so a normal AP is found in ~1.2 s
+// and the DFS pass is only paid for when it is actually needed.
+enum {
+    MwPlanAll = 0,
+    MwPlanNoDfs,
+    MwPlanDfsOnly,
+};
+
 static UInt32
-mwStaChannels(MwChanParam *out, UInt32 overrideMs)
+mwStaChannels(MwChanParam *out, UInt32 overrideMs, UInt32 plan = MwPlanAll)
 {
     static const UInt8 channels[] = {
         1,2,3,4,5,6,7,8,9,10,11,12,13, 36,40,44,48,52,56,60,64,
         100,104,108,112,116,120,124,128,132,136,140,144,149,153,157,161,165
     };
     static_assert(sizeof(channels) == MwScanMax, "8897 channel plan");
+    UInt32 n = 0;
     for (UInt32 i = 0; i < MwScanMax; ++i) {
         const UInt8 ch = channels[i];
         const bool dfs = (ch >= 52 && ch <= 64) || (ch >= 100 && ch <= 144);
-        out[i].radio_type = ch > 14;
-        out[i].chan_number = ch;
-        out[i].scan_mode = MW8897_DISABLE_CHAN_FILT | MW8897_HIDDEN_SSID_REPORT |
+        if (plan == MwPlanNoDfs && dfs) continue;
+        if (plan == MwPlanDfsOnly && !dfs) continue;
+        out[n].radio_type = ch > 14;
+        out[n].chan_number = ch;
+        out[n].scan_mode = MW8897_DISABLE_CHAN_FILT | MW8897_HIDDEN_SSID_REPORT |
                            (dfs ? MW8897_PASSIVE_SCAN : 0);
-        out[i].min_time = 0;
-        out[i].max_time = (UInt16)((overrideMs ? overrideMs : 40) + (dfs ? 70 : 0));
+        out[n].min_time = 0;
+        out[n].max_time = (UInt16)((overrideMs ? overrideMs : 40) + (dfs ? 70 : 0));
+        ++n;
     }
-    return MwScanMax;
+    return n;
 }
 
 static UInt32
@@ -186,12 +201,16 @@ Marvell8897::hwScan(bool full, UInt32 expectedScanEpoch)
     return ok && live;
 }
 
+/*
+ * One sweep of an explicit channel list: chunks of at most MwScanDefault
+ * channels, each answered by HOSTCMD_802_11_SCAN. Returns false when the
+ * sweep was aborted (firmware error, cancellation, budget) so the caller can
+ * tell "no APs here" from "the sweep never finished".
+ */
 bool
-Marvell8897::mwScanLegacy(UInt64 start)
+Marvell8897::mwSweepChans(const MwChanParam *chans, UInt32 total, UInt64 start,
+                          UInt32 *found)
 {
-    MwChanParam chans[MwScanMax];
-    const UInt32 total = mwStaChannels(chans, fSoftc.scanDwellMs);
-    fSoftc.ic.ic_state = IEEE80211_S_SCAN;
     UInt32 count = 0;
     for (UInt32 pos = 0; pos < total; ) {
         if (!mwScanLive() || mwAbsMs() - start >= MwCmdWaitMs) return false;
@@ -217,6 +236,56 @@ Marvell8897::mwScanLegacy(UInt64 start)
         ++fSoftc.sta.scanChunks;
         pos += n;
     }
+    *found = count;
+    return true;
+}
+
+/*
+ * Is the network airportd currently wants to join part of the scan cache?
+ * A wildcard scan (ic_des_esslen == 0) has nothing to verify.
+ */
+bool
+Marvell8897::mwScanHasDesiredSsid()
+{
+    struct ieee80211com *ic = &fSoftc.ic;
+    if (!ic->ic_des_esslen) return true;
+    struct ieee80211_node *ni;
+    RB_FOREACH(ni, ieee80211_tree, &ic->ic_tree) {
+        if (ni->ni_esslen == ic->ic_des_esslen &&
+            memcmp(ni->ni_essid, ic->ic_des_essid, ni->ni_esslen) == 0)
+            return true;
+    }
+    return false;
+}
+
+bool
+Marvell8897::mwScanLegacy(UInt64 start)
+{
+    MwChanParam chans[MwScanMax];
+    fSoftc.ic.ic_state = IEEE80211_S_SCAN;
+    /*
+     * Two-stage sweep. The 22 non-DFS channels take ~1.2 s, the 16 passive
+     * DFS channels another ~1.9 s. Scanning everything every time made the
+     * Wi-Fi menu sit on "searching" for 2.8 s per sweep. The DFS pass is now
+     * only run when the fast pass did not produce the network we are trying
+     * to join (or produced nothing at all), so an AP on a DFS channel is
+     * still found - it just costs one extra pass.
+     */
+    UInt32 total = mwStaChannels(chans, fSoftc.scanDwellMs, MwPlanNoDfs);
+    UInt32 count = 0;
+    if (!mwSweepChans(chans, total, start, &count)) return false;
+    bool dfsPass = false;
+    if (count == 0 || !mwScanHasDesiredSsid()) {
+        const UInt32 nd = mwStaChannels(chans, fSoftc.scanDwellMs, MwPlanDfsOnly);
+        UInt32 more = 0;
+        if (!nd || !mwSweepChans(chans, nd, start, &more)) return false;
+        count += more;
+        total += nd;
+        dfsPass = true;
+    }
+    MWLOG("scan: legacy sweep %s: %u APs, %u ch, %u ms",
+          dfsPass ? "non-DFS + DFS" : "non-DFS only", (unsigned)count,
+          (unsigned)total, (unsigned)(mwAbsMs() - start));
     return mwScanCommit(count, count, total, start, false) != 0;
 }
 
