@@ -709,11 +709,10 @@ Marvell8897::mwScheduleScan()
      * request was dropped here and the scan cache never held the AP again -
      * the network list came back empty and the join could never complete.
      * joinPending/assocPending are already excluded above, so a directed scan
-     * can be served normally.
+     * can be served normally. Do NOT log here: this runs on every service tick
+     * (1-4 ms) and a single IOLog per tick floods the kernel log ring and
+     * stalls the driver thread at boot.
      */
-    if (!fSoftc.assocAid && fSoftc.ic.ic_des_esslen)
-        MWLOG("scan: serving scan with desired essid len=%u (no assoc)",
-              (unsigned)fSoftc.ic.ic_des_esslen);
     if (fSoftc.scanRefreshOff || (fSoftc.assocAid && !fSoftc.extScanOn)) {
         fSoftc.scanWanted = fSoftc.refreshWanted = 0;
         return;
@@ -724,6 +723,13 @@ Marvell8897::mwScheduleScan()
     if (bg) fSoftc.bgScanPending = 1;
     if (!hwStartRefreshThread()) {
         if (bg) fSoftc.bgScanPending = 0;
+        /*
+         * The request was refused outright (not deferred into refreshWanted).
+         * Leaving scanWanted set made it sticky: mwScheduleScan is called on
+         * every service tick, so the flag stayed 1 until an association, which
+         * also kept mwSleepAllowed() false for the whole session.
+         */
+        if (!fSoftc.refreshWanted) fSoftc.scanWanted = 0;
         return;
     }
     fSoftc.scanWanted = 0;
@@ -781,8 +787,7 @@ Marvell8897::hwRefreshTask()
         return;
     }
 
-    if (fSoftc.joinPending || fSoftc.assocPending ||
-        (fSoftc.ic.ic_des_esslen != 0 && fSoftc.assocAid == 0)) {
+    if (fSoftc.joinPending || fSoftc.assocPending) {
         mwChipPut(&fSoftc, gate);
         MWLOG("refresh: yielding to a connect in progress (join=%u assoc=%u des=%u)",
               fSoftc.joinPending, fSoftc.assocPending,
@@ -924,8 +929,14 @@ Marvell8897::hwStartRefreshThread()
     if (fSoftc.joinPending || fSoftc.assocPending)
         return false;
 
-    if (fSoftc.ic.ic_des_esslen != 0 && fSoftc.assocAid == 0)
-        return false;
+    /*
+     * A preferred SSID must not block a scan. airportd sets the preferred
+     * network before it asks for the list, so refusing here left the interface
+     * with an empty network list after Wi-Fi was toggled off and on, and the
+     * join that follows the scan could never start. The actual join and
+     * association are gated by joinPending/assocPending above and at the top of
+     * this function, so a directed scan is safe while one is merely preferred.
+     */
 
     fSoftc.refreshPending  = 1;
     fSoftc.refreshWanted   = 0;
