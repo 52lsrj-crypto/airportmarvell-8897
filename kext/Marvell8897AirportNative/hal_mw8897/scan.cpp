@@ -1016,32 +1016,73 @@ Marvell8897::mwFinishUiScan(UInt32 id, bool cancel)
  * MW8897_REFRESH_COOLDOWN_TICKS, decremented by the service thread. That keeps
  * airportd's ~10 s scan poll from ever becoming a back-to-back scan loop.
  */
+/*
+ * Diagnostic: why a connected-state scan request never turned into a sweep.
+ * Rate limited to one line per 5 s per reason so the service tick cannot
+ * flood the kernel log ring.
+ */
+void
+Marvell8897::mwLogRefreshWhy(UInt32 why)
+{
+    static UInt64 lastMs;
+    static UInt32 lastWhy;
+    const UInt64 now = mwAbsMs();
+    if (why == lastWhy && now - lastMs < 5000) return;
+    lastMs = now;
+    lastWhy = why;
+    const MwSta &sta = fSoftc.sta;
+    MWLOG("refresh: blocked why=%u assoc=%u extOn=%u refreshOff=%u rPending=%u "
+          "load=%u closing=%u paused=%u wmm=%u ba=%u csa=%u scan=%u queued=%u "
+          "inflight=%u fenced=%u stopped=%u txPend=%u irq=%u cmdInFlight=%u addba=%u",
+          (unsigned)why, fSoftc.assocAid ? 1u : 0u, (unsigned)fSoftc.extScanOn,
+          (unsigned)fSoftc.scanRefreshOff, (unsigned)fSoftc.refreshPending,
+          sta.underLoad(now) ? 1u : 0u, sta.closing ? 1u : 0u, sta.paused ? 1u : 0u,
+          sta.pendingWmm ? 1u : 0u, sta.ba.pending ? 1u : 0u, sta.pendingCsa ? 1u : 0u,
+          sta.scan ? 1u : 0u, sta.queued ? 1u : 0u, sta.inFlight ? 1u : 0u,
+          fSoftc.commands.fenced ? 1u : 0u, fSoftc.commands.stopped ? 1u : 0u,
+          fSoftc.txPending ? 1u : 0u, fSoftc.irq.pending() ? 1u : 0u,
+          fSoftc.cmdInFlight ? 1u : 0u, (unsigned)fSoftc.addbaPending);
+}
+
 bool
 Marvell8897::hwStartRefreshThread()
 {
     // Associated sweeps use the keep-link path. A full scan remains
     // available before association and when changing networks.
-    if (!MW8897_SCAN_REFRESH && fSoftc.assocAid != 0)
+    if (!MW8897_SCAN_REFRESH && fSoftc.assocAid != 0) {
+        mwLogRefreshWhy(1);
         return false;       /* see MW8897_SCAN_REFRESH in the header */
-    if (fSoftc.scanRefreshOff)
+    }
+    if (fSoftc.scanRefreshOff) {
+        mwLogRefreshWhy(2);
         return false;
-    if (fSoftc.assocAid != 0 && !fSoftc.extScanOn)
+    }
+    if (fSoftc.assocAid != 0 && !fSoftc.extScanOn) {
+        mwLogRefreshWhy(3);
         return false;
+    }
     if (mwRefreshBlocked()) {
         if (!fSoftc.refreshWanted) {
             ++fSoftc.scanDeferrals;
             ++fSoftc.sta.scanDeferred;
         }
         fSoftc.refreshWanted = 1;
+        mwLogRefreshWhy(4);
         return false;
     }
     if (fSoftc.assocAid != 0 && fSoftc.extScanHoldUntil != 0 &&
-        mwAbsMs() < fSoftc.extScanHoldUntil)
+        mwAbsMs() < fSoftc.extScanHoldUntil) {
+        mwLogRefreshWhy(5);
         return false;
-    if (!fSoftc.radioUp || !fSoftc.scanDone || fSoftc.radioDegraded)
+    }
+    if (!fSoftc.radioUp || !fSoftc.scanDone || fSoftc.radioDegraded) {
+        mwLogRefreshWhy(6);
         return false;
-    if (fSoftc.refreshPending)
+    }
+    if (fSoftc.refreshPending) {
+        mwLogRefreshWhy(7);
         return false;
+    }
     /*
      * Rate limit by time, not by ticks.
      *
@@ -1055,6 +1096,7 @@ Marvell8897::hwStartRefreshThread()
         const UInt64 now = mwAbsMs();
         if (now >= fSoftc.lastScanMs && (now - fSoftc.lastScanMs) < 1000) {
             fSoftc.refreshWanted = 1;
+            mwLogRefreshWhy(8);
             return false;
         }
     }
@@ -1064,12 +1106,15 @@ Marvell8897::hwStartRefreshThread()
         if (now >= fSoftc.lastExtScanMs &&
             (now - fSoftc.lastExtScanMs) < fSoftc.extScanGapMs) {
             fSoftc.refreshWanted = 1;
+            mwLogRefreshWhy(9);
             return false;
         }
     }
 
-    if (fSoftc.joinPending || fSoftc.assocPending)
+    if (fSoftc.joinPending || fSoftc.assocPending) {
+        mwLogRefreshWhy(10);
         return false;
+    }
 
     /*
      * A preferred SSID must not block a scan. airportd sets the preferred
