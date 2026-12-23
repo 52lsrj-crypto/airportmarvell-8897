@@ -800,6 +800,9 @@ Marvell8897::mwScheduleScan()
     }
     bool bg = (fSoftc.ic.ic_flags & IEEE80211_F_BGSCAN) != 0;
     if (bg && (!fSoftc.assocAid || !fSoftc.extScanOn || fSoftc.scanRefreshOff)) {
+        MWLOG("refresh: bg request demoted, assoc=%u extOn=%u refreshOff=%u",
+              fSoftc.assocAid ? 1u : 0u, fSoftc.extScanOn ? 1u : 0u,
+              (unsigned)fSoftc.scanRefreshOff);
         fSoftc.ic.ic_flags &= ~IEEE80211_F_BGSCAN;
         fSoftc.ic.ic_flags |= IEEE80211_F_ASCAN;
         ++fSoftc.bgReqs;
@@ -812,7 +815,17 @@ Marvell8897::mwScheduleScan()
         fSoftc.ic.ic_wcl_scan_requested && fSoftc.ic.ic_state == IEEE80211_S_SCAN)
         fSoftc.scanWanted = 1;
 #endif
-    if (!bg && !fSoftc.scanWanted && !fSoftc.refreshWanted) return;
+    if (!bg && !fSoftc.scanWanted && !fSoftc.refreshWanted) {
+        static UInt64 lastMs;
+        const UInt64 now = mwAbsMs();
+        if (fSoftc.ic.ic_wcl_scan_requested && now - lastMs >= 5000) {
+            lastMs = now;
+            MWLOG("sched: request with no work, bg=%u wcl=%u state=%u flags=%08x",
+                  bg ? 1u : 0u, fSoftc.ic.ic_wcl_scan_requested ? 1u : 0u,
+                  (unsigned)fSoftc.ic.ic_state, (unsigned)fSoftc.ic.ic_flags);
+        }
+        return;
+    }
     /*
      * A desired ESSID used to veto the scan outright. airportd sets the
      * preferred SSID before it scans, so after Wi-Fi is switched off and on
@@ -1005,6 +1018,10 @@ Marvell8897::mwDeferRefresh()
     if (fSoftc.scanLife.open() &&
         (!fSoftc.refreshPending || fSoftc.scanLife.retry()))
         fSoftc.refreshWanted = 1;
+    else
+        MWLOG("refresh: defer refused open=%u pending=%u retry=%u",
+              fSoftc.scanLife.open() ? 1u : 0u, (unsigned)fSoftc.refreshPending,
+              fSoftc.scanLife.retry() ? 1u : 0u);
     IOLockUnlock(fSoftc.cmdLock);
     mwSignalWork();
 }

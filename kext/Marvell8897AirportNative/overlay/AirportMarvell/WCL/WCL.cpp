@@ -341,6 +341,8 @@ IOReturn AirportMarvellSkywalkInterface::beginWCLScan(apple80211ScanRequest *req
     if (ic->ic_state == IEEE80211_S_RUN) {
         ieee80211_begin_cache_bgscan(&ic->ic_if);
         if (!(ic->ic_flags & IEEE80211_F_BGSCAN)) {
+            XYLog("beginWCLScan: bgscan flag refused flags=%08x state=%d mgt=%d\n",
+                  (unsigned)ic->ic_flags, (int)ic->ic_state, (int)ic->ic_mgt_timer);
             mw->mwFinishWclScan(scanGeneration);
             scanGeneration = 0;
             scanPending = false;
